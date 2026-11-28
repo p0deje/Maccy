@@ -1,1 +1,13 @@
-
+"Size" = "Големина:";
+"Application" = "Апликација:";
+"FirstCopyTime" = "Прво копирање:";
+"LastCopyTime" = "Последно копирање:";
+"NumberOfCopies" = "Број на копирања:";
+"Dimensions" = "Димензии:";
+"PinKey" = "Притиснете {pinKey} за да ја прикачите.";
+"UnpinKey" = "Притиснете {pinKey} за да ја откачите.";
+"DeleteKey" = "Притиснете {deleteKey} за да ја избришете.";
+"OpenPreview" = "Притиснете {previewKey} за да го прикажете прегледот.";
+"ClosePreview" = "Притиснете {previewKey} за да го скриете прегледот.";
+"CopyExtractedText" = "Копирај го извлечениот текст.";
+"EditItem" = "Уреди ставка";
