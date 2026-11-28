@@ -1,1 +1,25 @@
-
+"search_placeholder" = "пребарајте…";
+"clear_tooltip" = "Избришете ги неприкачените ставки.\nКликнете со притиснато ⇧ за да избришете сè.";
+"clear_all_tooltip" = "Избришете ги сите ставки.";
+"about_tooltip" = "Дознајте повеќе за апликацијата.";
+"quit_tooltip" = "Затворете ја апликацијата.";
+"clear" = "Избриши";
+"clear_all" = "Избриши сè";
+"about" = "За апликацијата";
+"quit" = "Излези";
+"preferences" = "Поставки…";
+"clear_alert_message" = "Дали сигурно сакате да ја избришете историјата?";
+"clear_alert_comment" = "Ова дејство не може да се поништи.";
+"clear_alert_cancel" = "Откажи";
+"clear_alert_confirm" = "Избриши";
+"status_item_accessibility_label" = "Maccy — историја на таблата со исечоци";
+"status_item_disabled_accessibility_suffix" = "паузирано";
+"search_clear_accessibility_label" = "Избриши пребарување";
+"history_item_pin_action" = "Прикачи";
+"history_item_unpin_action" = "Откачи";
+"history_item_delete_action" = "Избриши";
+"history_item_pinned_accessibility_value" = "Прикачено";
+"history_item_selected_accessibility_value" = "Избрано, %d од %d";
+"history_item_image_accessibility_label_no_app" = "Слика, %dx%d";
+"history_item_image_accessibility_generic" = "Слика";
+"toolbar_remove_paste_stack_action" = "Запри ја редицата за залепување";
