@@ -1,1 +1,10 @@
-
+"Title" = "Напредно";
+"TurnOff" = "Исклучи";
+"TurnOffDescription" = "Привремено ги игнорира сите нови копирања.\nНајверојатно ќе го користите ова преку скрипта, за да ја исклучите апликацијата додека копирате чувствителни податоци.";
+"TurnOffShellScript" = "defaults write org.p0deje.Maccy ignoreEvents true\n# копирајте ги податоците\ndefaults write org.p0deje.Maccy ignoreEvents false";
+"TurnOffViaMenuIconDescription" = "Можете и да кликнете на иконата во лентата со менија со притиснато ⌥.\nЗа да го игнорирате само следното копирање, кликнете со ⌥⇧.";
+"TurnOffNextShellScript" = "defaults write org.p0deje.Maccy ignoreOnlyNextEvent true\n# копирајте ги податоците";
+"ClearHistoryOnQuit" = "Избриши ја историјата при излегување";
+"ClearHistoryOnQuitTooltip" = "Автоматски ги отстранува сите неприкачени ставки пред да се затвори апликацијата.";
+"ClearSystemClipboard" = "Испразни ја и системската табла со исечоци";
+"ClearSystemClipboardTooltip" = "Кога е вклучено, бришењето на историјата ја празни и тековната системска табла со исечоци.";
