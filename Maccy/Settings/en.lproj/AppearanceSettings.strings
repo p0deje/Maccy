@@ -36,3 +36,5 @@
 "ShowHexColorSwatchTooltip" = "Show color swatch next to hex color codes.";
 "ShowFooter" = "Show footer";
 "OpenPreferencesWarning" = "⚠️ Press ⌘, (command+comma) to open preferences when footer is hidden.";
+"PreviewOpeningAnimation" = "Animate preview opening";
+"PreviewOpeningAnimationTooltip" = "Play an animation when the preview popup opens.\nDefault: On.";
