@@ -16,7 +16,10 @@
 "PinToTooltip" = "";
 "ImageHeight" = "";
 "ImageHeightTooltip" = "";
-"OpenPreviewAutomatically" = "Öppna förhandsvisning automatiskt";
+"OpenPreviewAutomatically" = "Öppna förhandsvisning automatiskt:";
+"PreviewModeAlways" = "Alltid";
+"PreviewModeImages" = "Endast bilder";
+"PreviewModeNever" = "Aldrig";
 "PreviewDelay" = "";
 "PreviewDelayTooltip" = "";
 "HighlightMatches" = "";

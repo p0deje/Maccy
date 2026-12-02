@@ -16,7 +16,10 @@
 "PinToTooltip" = "Ändere die Position der angehefteten Einträge.\nStandard: Oben.";
 "ImageHeight" = "Bildhöhe:";
 "ImageHeightTooltip" = "Maximale Höhe für Bildvorschau in Pixel.\nStandard: 40.\nHinweis: Wähle 16, wenn das Bild gleich groß dargestellt werden soll, wie Text.";
-"OpenPreviewAutomatically" = "Vorschau automatisch öffnen";
+"OpenPreviewAutomatically" = "Vorschau automatisch öffnen:";
+"PreviewModeAlways" = "Immer";
+"PreviewModeImages" = "Nur Bilder";
+"PreviewModeNever" = "Nie";
 "PreviewDelay" = "Vorschauverzögerung:";
 "PreviewDelayTooltip" = "Verzögerung in Millisekunden, bis ein Vorschau-Popup angezeigt wird.\nStandard: 1500.";
 "HighlightMatches" = "Übereinstimmungen hervorheben:";

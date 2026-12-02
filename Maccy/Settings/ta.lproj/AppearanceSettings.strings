@@ -16,7 +16,10 @@
 "PinToTooltip" = "";
 "ImageHeight" = "";
 "ImageHeightTooltip" = "";
-"OpenPreviewAutomatically" = "முன்னோட்டத்தை தானாகத் திற";
+"OpenPreviewAutomatically" = "முன்னோட்டத்தை தானாகத் திற:";
+"PreviewModeAlways" = "எப்போதும்";
+"PreviewModeImages" = "படங்கள் மட்டும்";
+"PreviewModeNever" = "ஒருபோதும் இல்லை";
 "PreviewDelay" = "";
 "PreviewDelayTooltip" = "";
 "HighlightMatches" = "";

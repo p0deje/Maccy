@@ -33,6 +33,9 @@
 "PopupAtLastPosition" = "ទីតាំងចុងក្រោយ";
 "ShowTitleBeforeSearchField" = "បង្ហាញចំណងជើងមុនប្រអប់ស្វែងរក";
 "OpenPreferencesWarning" = "⚠️ ចុច ⌘, (command+comma) ដើម្បីបើកចំណូលចិត្ត នៅពេលលាក់ផ្នែកបាត។";
-"OpenPreviewAutomatically" = "បើកការមើលមុនដោយស្វ័យប្រវត្តិ";
+"OpenPreviewAutomatically" = "បើកការមើលមុនដោយស្វ័យប្រវត្តិ:";
+"PreviewModeAlways" = "ជានិច្ច";
+"PreviewModeImages" = "តែរូបភាព";
+"PreviewModeNever" = "កុំ";
 "ShowHexColorSwatch" = "បង្ហាញគំរូពណ៌ Hex";
 "ShowHexColorSwatchTooltip" = "បង្ហាញគំរូពណ៌នៅក្បែរកូដពណ៌ Hex។";

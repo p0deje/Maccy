@@ -4,6 +4,9 @@
 "HighlightMatchItalic" = "";
 "ImageHeightTooltip" = "";
 "ShowApplicationIcons" = "";
+"PreviewModeAlways" = "Aina";
+"PreviewModeImages" = "Vain kuvat";
+"PreviewModeNever" = "Ei koskaan";
 "PreviewDelay" = "";
 "PopupAtScreenCenter" = "";
 "HighlightMatches" = "";
