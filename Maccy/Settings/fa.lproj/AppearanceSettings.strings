@@ -16,7 +16,10 @@
 "PinToTooltip" = "";
 "ImageHeight" = "";
 "ImageHeightTooltip" = "";
-"OpenPreviewAutomatically" = "باز کردن خودکار پیش‌نمایش";
+"OpenPreviewAutomatically" = "باز کردن خودکار پیش‌نمایش:";
+"PreviewModeAlways" = "همیشه";
+"PreviewModeImages" = "فقط تصاویر";
+"PreviewModeNever" = "هرگز";
 "PreviewDelay" = "";
 "PreviewDelayTooltip" = "";
 "HighlightMatches" = "";

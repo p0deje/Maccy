@@ -16,7 +16,10 @@
 "PinToTooltip" = "";
 "ImageHeight" = "";
 "ImageHeightTooltip" = "";
-"OpenPreviewAutomatically" = "Άνοιγμα προεπισκόπησης αυτόματα";
+"OpenPreviewAutomatically" = "Άνοιγμα προεπισκόπησης αυτόματα:";
+"PreviewModeAlways" = "Πάντα";
+"PreviewModeImages" = "Μόνο εικόνες";
+"PreviewModeNever" = "Ποτέ";
 "PreviewDelay" = "";
 "PreviewDelayTooltip" = "";
 "HighlightMatches" = "";

@@ -3,6 +3,25 @@ import Logging
 import Observation
 import SwiftUI
 
+enum PreviewMode: String, CaseIterable, Identifiable, CustomStringConvertible, Defaults.Serializable {
+  case always
+  case images
+  case never
+
+  var id: Self { self }
+
+  var description: String {
+    switch self {
+    case .always:
+      return NSLocalizedString("PreviewModeAlways", tableName: "AppearanceSettings", comment: "")
+    case .images:
+      return NSLocalizedString("PreviewModeImages", tableName: "AppearanceSettings", comment: "")
+    case .never:
+      return NSLocalizedString("PreviewModeNever", tableName: "AppearanceSettings", comment: "")
+    }
+  }
+}
+
 enum SlideoutState {
   case opening
   case closing
@@ -108,6 +127,7 @@ class SlideoutController {
   private var autoOpenTask: Task<Void, Never>?
   private var autoOpenSuppressed = false
   private var autoOpenEnabled = true
+  private var openedAutomatically = false
 
   init(onContentResize: @escaping (CGFloat) -> Void, onSlideoutResize: @escaping (CGFloat) -> Void) {
     self.onContentResize = onContentResize
@@ -151,6 +171,7 @@ class SlideoutController {
     }
 
     if trigger == .manual {
+      openedAutomatically = false
       if state.isOpen {
         autoOpenSuppressed = true
       } else {
@@ -223,20 +244,32 @@ class SlideoutController {
   func startAutoOpen() {
     cancelAutoOpen()
 
-    guard Defaults[.openPreviewAutomatically] else { return }
+    guard Defaults[.previewMode] != .never else { return }
     guard autoOpenEnabled else { return }
+    if Defaults[.previewMode] == .images && !leadItemHasImage {
+      // A preview opened for an image should not linger over text items.
+      if state.isOpen && openedAutomatically {
+        togglePreview(trigger: .autoOpen)
+      }
+      return
+    }
     guard !autoOpenSuppressed else { return }
     guard !state.isOpen else { return }
 
     autoOpenTask = Task { @MainActor in
       try? await Task.sleep(for: .milliseconds(Defaults[.previewDelay]))
       guard !Task.isCancelled else { return }
-      guard Defaults[.openPreviewAutomatically] else { return }
+      guard Defaults[.previewMode] != .never else { return }
 
       if !state.isOpen {
+        openedAutomatically = true
         togglePreview(trigger: .autoOpen)
       }
     }
+  }
+
+  private var leadItemHasImage: Bool {
+    AppState.shared.navigator.leadHistoryItem?.hasImage ?? false
   }
 
   func cancelAutoOpen() {

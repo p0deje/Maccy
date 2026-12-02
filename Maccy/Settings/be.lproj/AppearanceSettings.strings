@@ -9,7 +9,10 @@
 "PinToTop" = "Верху";
 "PinToBottom" = "Нізу";
 "ImageHeight" = "Вышыня выяў:";
-"OpenPreviewAutomatically" = "Аўтаматычна адкрываць прадпрагляд";
+"OpenPreviewAutomatically" = "Аўтаматычна адкрываць прадпрагляд:";
+"PreviewModeAlways" = "Заўсёды";
+"PreviewModeImages" = "Толькі выявы";
+"PreviewModeNever" = "Ніколі";
 "PreviewDelay" = "Затрымка прадпрагляду:";
 "HighlightMatches" = "Вылучыць супадзенні:";
 "HighlightMatchBold" = "Тоўсты";
