@@ -337,7 +337,10 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   @MainActor
   private func deleteContents(of item: HistoryItem) {
-    item.contents.forEach(Storage.shared.context.delete)
+    let contents = item.contents
+    // SwiftUI can render a retained row after the deletion has been saved.
+    item.contents = []
+    contents.forEach(Storage.shared.context.delete)
   }
 
   @MainActor
