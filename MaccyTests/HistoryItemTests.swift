@@ -31,6 +31,11 @@ private let objectReplacementTitleCases: [(input: String, title: String)] = [
   ("\u{FFFC}\u{FFFC}", "")
 ]
 
+private let zeroWidthNonJoinerTitleCases: [(input: String, title: String)] = [
+  ("\u{200C}中\u{200C}\u{200C}", "中"),
+  ("\u{200C}\u{200C}", "")
+]
+
 extension SharedStateTests {
   @MainActor
   struct HistoryItemTests {
@@ -51,6 +56,13 @@ extension SharedStateTests {
     // on macOS 26. See https://github.com/p0deje/Maccy/issues/1520.
     @Test("Title without object replacement characters", arguments: objectReplacementTitleCases)
     func titleWithObjectReplacementCharacters(input: String, title: String) {
+      #expect(historyItem(input).title == title)
+    }
+
+    // U+200C wraps CJK text copied from web pages and hangs CoreText the same
+    // way. See https://github.com/p0deje/Maccy/issues/1658.
+    @Test("Title without zero width non-joiners", arguments: zeroWidthNonJoinerTitleCases)
+    func titleWithZeroWidthNonJoiners(input: String, title: String) {
       #expect(historyItem(input).title == title)
     }
 
