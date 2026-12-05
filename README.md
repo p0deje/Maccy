@@ -15,6 +15,8 @@ and lets you quickly navigate, search, and use previous clipboard contents.
 
 Maccy works on macOS Sonoma 14 or higher.
 
+Looking for a Linux version? Try [Laccy](https://github.com/mlkonrad/laccy), a clipboard manager for GNOME, Sway, Hyprland and Niri.
+
 <!-- vim-markdown-toc GFM -->
 
 * [Features](#features)
