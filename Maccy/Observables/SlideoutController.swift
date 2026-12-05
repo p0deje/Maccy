@@ -36,6 +36,15 @@ enum SlideoutState {
     }
   }
 
+  fileprivate func toggleWithoutAnimation() -> SlideoutState {
+    switch self {
+    case .opening, .open:
+      return .closed
+    case .closing, .closed:
+      return .open
+    }
+  }
+
   func animationDone() -> SlideoutState {
     switch self {
     case .open, .opening:
@@ -145,6 +154,8 @@ class SlideoutController {
   }
 
   func togglePreview(trigger: SlideoutToggleTrigger = .manual) {
+    let animate = Defaults[.previewOpeningAnimation]
+
     if !state.isOpen {
       let navigator = AppState.shared.navigator
       guard navigator.leadHistoryItem != nil || navigator.pasteStackSelected else { return }
@@ -159,44 +170,48 @@ class SlideoutController {
     }
 
     cancelAutoOpen()
-    withAnimation(.easeInOut(duration: Self.animationDuration), completionCriteria: .removed) {
-      if let window = nswindow {
-        togglePreviewStateWithAnimation(windowFrame: window.frame)
-        var newSize = window.frame.size
-        newSize.width = contentWidth
-        newSize = computeSizeWithPreview(newSize, state: self.state)
-        if state.isOpen {
-          placement = computePlacement(window: window, for: newSize)
-        }
-
-        let expectedAnimationState = state
-        NSAnimationContext.runAnimationGroup { (context) in
-          var newOrigin = windowAnimationOrigin ?? window.frame.origin
-          newOrigin.y += (window.frame.height - newSize.height)
-
-          if placement == .left {
-            if windowAnimationOriginBaseState == .closed && state.isOpen {
-              newOrigin.x -= slideoutWidth
-            } else if windowAnimationOriginBaseState == .open
-              && !state.isOpen {
-              newOrigin.x += slideoutWidth
-            }
-            // Otherwise the base is the desired position
+    if animate {
+      withAnimation(.easeInOut(duration: Self.animationDuration), completionCriteria: .removed) {
+        if let window = nswindow {
+          togglePreviewStateWithAnimation(windowFrame: window.frame)
+          var newSize = window.frame.size
+          newSize.width = contentWidth
+          newSize = computeSizeWithPreview(newSize, state: self.state)
+          if state.isOpen {
+            placement = computePlacement(window: window, for: newSize)
           }
-          context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-          context.completionHandler = {
-            if self.state == expectedAnimationState {
-              self.state = expectedAnimationState.animationDone()
+
+          let expectedAnimationState = state
+          NSAnimationContext.runAnimationGroup { (context) in
+            var newOrigin = windowAnimationOrigin ?? window.frame.origin
+            newOrigin.y += (window.frame.height - newSize.height)
+
+            if placement == .left {
+              if windowAnimationOriginBaseState == .closed && state.isOpen {
+                newOrigin.x -= slideoutWidth
+              } else if windowAnimationOriginBaseState == .open
+                && !state.isOpen {
+                newOrigin.x += slideoutWidth
+              }
+              // Otherwise the base is the desired position
             }
+            context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            context.completionHandler = {
+              if self.state == expectedAnimationState {
+                self.state = expectedAnimationState.animationDone()
+              }
+            }
+            context.duration = Self.animationDuration
+            window.animator().setFrame(
+              NSRect(origin: newOrigin, size: newSize),
+              display: true
+            )
           }
-          context.duration = Self.animationDuration
-          window.animator().setFrame(
-            NSRect(origin: newOrigin, size: newSize),
-            display: true
-          )
         }
+      } completion: {
       }
-    } completion: {
+    } else {
+      togglePreviewWithoutAnimation()
     }
   }
 
@@ -228,6 +243,12 @@ class SlideoutController {
     guard !autoOpenSuppressed else { return }
     guard !state.isOpen else { return }
 
+    // Open right away when there is no delay, so the preview shows with the popup.
+    if Defaults[.previewDelay] == 0 {
+      togglePreview(trigger: .autoOpen)
+      return
+    }
+
     autoOpenTask = Task { @MainActor in
       try? await Task.sleep(for: .milliseconds(Defaults[.previewDelay]))
       guard !Task.isCancelled else { return }
@@ -255,5 +276,34 @@ class SlideoutController {
 
   func resetAutoOpenSuppression() {
     autoOpenSuppressed = false
+  }
+
+  func togglePreviewWithoutAnimation() {
+    if let window = nswindow {
+      let target = state.toggleWithoutAnimation()
+      var transaction = Transaction()
+      transaction.disablesAnimations = true
+      withTransaction(transaction) {
+        state = target
+      }
+      var newSize = window.frame.size
+      newSize.width = contentWidth
+      newSize = computeSizeWithPreview(newSize, state: target)
+      if state.isOpen {
+        placement = computePlacement(window: window, for: newSize)
+      }
+
+      var newOrigin = window.frame.origin
+      newOrigin.y += (window.frame.height - newSize.height)
+
+      if placement == .left {
+        newOrigin.x += state.isOpen ? -slideoutWidth : slideoutWidth
+      }
+
+      window.setFrame(
+        NSRect(origin: newOrigin, size: newSize),
+        display: false
+      )
+    }
   }
 }
