@@ -8,7 +8,7 @@ struct AppearanceSettingsPane: View {
   @Default(.popupScreen) private var popupScreen
   @Default(.pinTo) private var pinTo
   @Default(.imageMaxHeight) private var imageHeight
-  @Default(.openPreviewAutomatically) private var openPreviewAutomatically
+  @Default(.previewMode) private var previewMode
   @Default(.previewDelay) private var previewDelay
   @Default(.highlightMatch) private var highlightMatch
   @Default(.menuIcon) private var menuIcon
@@ -105,10 +105,15 @@ struct AppearanceSettingsPane: View {
         }
       }
 
-      Settings.Section(title: "") {
-        Defaults.Toggle(key: .openPreviewAutomatically) {
-          Text("OpenPreviewAutomatically", tableName: "AppearanceSettings")
+      Settings.Section(label: { Text("OpenPreviewAutomatically", tableName: "AppearanceSettings") }) {
+        Picker("", selection: $previewMode) {
+          ForEach(PreviewMode.allCases) { mode in
+            Text(mode.description)
+          }
         }
+        .labelsHidden()
+        .frame(width: 141, alignment: .leading)
+        .accessibilityLabel(Text("OpenPreviewAutomatically", tableName: "AppearanceSettings"))
       }
 
       Settings.Section(label: { Text("PreviewDelay", tableName: "AppearanceSettings") }) {
@@ -121,7 +126,7 @@ struct AppearanceSettingsPane: View {
             .labelsHidden()
             .accessibilityLabel(Text("PreviewDelay", tableName: "AppearanceSettings"))
         }
-        .disabled(!openPreviewAutomatically)
+        .disabled(previewMode == .never)
       }
 
       Settings.Section(

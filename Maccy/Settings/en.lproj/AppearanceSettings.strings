@@ -16,7 +16,10 @@
 "PinToTooltip" = "Change the location of pinned items.\nDefault: Top.";
 "ImageHeight" = "Image height:";
 "ImageHeightTooltip" = "Maximum image preview height.\nDefault: 40.\nHint: Set to 16 to look like text items.";
-"OpenPreviewAutomatically" = "Open Preview automatically";
+"OpenPreviewAutomatically" = "Open Preview automatically:";
+"PreviewModeAlways" = "Always";
+"PreviewModeImages" = "Images only";
+"PreviewModeNever" = "Never";
 "PreviewDelay" = "Preview delay:";
 "PreviewDelayTooltip" = "Delay in milliseconds until a preview popup is shown.\nDefault: 1500.";
 "HighlightMatches" = "Highlight matches:";

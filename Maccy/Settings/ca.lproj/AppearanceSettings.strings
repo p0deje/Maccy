@@ -16,7 +16,10 @@
 "PinToTooltip" = "";
 "ImageHeight" = "";
 "ImageHeightTooltip" = "";
-"OpenPreviewAutomatically" = "Obre la previsualització automàticament";
+"OpenPreviewAutomatically" = "Obre la previsualització automàticament:";
+"PreviewModeAlways" = "Sempre";
+"PreviewModeImages" = "Només imatges";
+"PreviewModeNever" = "Mai";
 "PreviewDelay" = "";
 "PreviewDelayTooltip" = "";
 "HighlightMatches" = "";

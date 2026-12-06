@@ -16,7 +16,10 @@
 "PinToTooltip" = "";
 "ImageHeight" = "";
 "ImageHeightTooltip" = "";
-"OpenPreviewAutomatically" = "পূর্বরূপ স্বয়ংক্রিয়ভাবে খুলুন";
+"OpenPreviewAutomatically" = "পূর্বরূপ স্বয়ংক্রিয়ভাবে খুলুন:";
+"PreviewModeAlways" = "সবসময়";
+"PreviewModeImages" = "শুধু ছবি";
+"PreviewModeNever" = "কখনও না";
 "PreviewDelay" = "";
 "PreviewDelayTooltip" = "";
 "HighlightMatches" = "";

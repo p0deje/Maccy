@@ -16,7 +16,10 @@
 "PinToTooltip" = "";
 "ImageHeight" = "";
 "ImageHeightTooltip" = "";
-"OpenPreviewAutomatically" = "पूर्वावलोकन अपने-आप खोलें";
+"OpenPreviewAutomatically" = "पूर्वावलोकन अपने-आप खोलें:";
+"PreviewModeAlways" = "हमेशा";
+"PreviewModeImages" = "केवल छवियाँ";
+"PreviewModeNever" = "कभी नहीं";
 "PreviewDelay" = "";
 "PreviewDelayTooltip" = "";
 "HighlightMatches" = "";

@@ -16,7 +16,10 @@
 "PinToTop" = "Atas";
 "PinToBottom" = "Bawah";
 "PinToTooltip" = "Mengubah tempat item tersemat.\nDefault: Atas.";
-"OpenPreviewAutomatically" = "Buka pratinjau secara otomatis";
+"OpenPreviewAutomatically" = "Buka pratinjau secara otomatis:";
+"PreviewModeAlways" = "Selalu";
+"PreviewModeImages" = "Hanya gambar";
+"PreviewModeNever" = "Tidak pernah";
 "PreviewDelay" = "Jeda pratinjau:";
 "PreviewDelayTooltip" = "Jeda (dalam milidetik) sampai pop-up pratinjau ditampilkan.\nDefault: 1500.";
 "HighlightMatches" = "Sorot hasil pencarian:";
