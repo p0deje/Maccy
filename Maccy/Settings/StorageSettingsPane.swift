@@ -56,6 +56,7 @@ struct StorageSettingsPane: View {
     }
   }
 
+  @Default(.encryptHistory) private var encryptHistory
   @Default(.size) private var size
   @Default(.sortBy) private var sortBy
 
@@ -90,6 +91,20 @@ struct StorageSettingsPane: View {
         Text("SaveDescription", tableName: "StorageSettings")
           .controlSize(.small)
           .foregroundStyle(.gray)
+      }
+
+      Settings.Section(
+        bottomDivider: true,
+        label: { Text("Security", tableName: "StorageSettings") }
+      ) {
+        Toggle(
+          isOn: $encryptHistory,
+          label: { Text("Encrypt", tableName: "StorageSettings") }
+        )
+        Text("EncryptDescription", tableName: "StorageSettings")
+          .controlSize(.small)
+          .foregroundStyle(.gray)
+          .fixedSize(horizontal: false, vertical: true)
       }
 
       Settings.Section(label: { Text("Size", tableName: "StorageSettings") }) {

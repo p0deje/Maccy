@@ -12,3 +12,6 @@
 "FirstCopiedAt" = "Momento de unua kopio";
 "NumberOfCopies" = "Nombro de kopioj";
 "SortByTooltip" = "Defaŭlta: Momento de lasta kopio.";
+"Security" = "Sekureco:";
+"Encrypt" = "Ĉifri historion";
+"EncryptDescription" = "Konservi la historion ĉifrita sur la disko. La ŝlosilo estas konservata en via ŝlosilaro.";

@@ -12,3 +12,6 @@
 "NumberOfCopies" = "Número de cópias";
 "SortByTooltip" = "Padrão: Data de última cópia.";
 "Title" = "Armazenamento";
+"Security" = "Segurança:";
+"Encrypt" = "Encriptar histórico";
+"EncryptDescription" = "Guardar o histórico encriptado no disco. A chave fica guardada no seu porta-chaves.";

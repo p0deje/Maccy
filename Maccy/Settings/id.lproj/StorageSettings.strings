@@ -12,3 +12,6 @@
 "FirstCopiedAt" = "Waktu menyalin pertama";
 "NumberOfCopies" = "Jumlah salinan";
 "SortByTooltip" = "Bawaan: Waktu menyalin terakhir.";
+"Security" = "Keamanan:";
+"Encrypt" = "Enkripsi riwayat";
+"EncryptDescription" = "Simpan riwayat dalam bentuk terenkripsi di disk. Kuncinya disimpan di rantai kunci Anda.";

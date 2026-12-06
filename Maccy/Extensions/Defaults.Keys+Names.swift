@@ -30,6 +30,9 @@ nonisolated extension Defaults.Keys {
   static let enabledPasteboardTypes = Key<Set<NSPasteboard.PasteboardType>>(
     "enabledPasteboardTypes", default: Set(StorageType.all.types), suite: preferencesSuite
   )
+  static let encryptHistory = Key<Bool>("encryptHistory", default: false, suite: preferencesSuite)
+  // Encryption state the stored history was last converted to.
+  static let historyEncryptionApplied = Key<Bool>("historyEncryptionApplied", default: false, suite: preferencesSuite)
   static let highlightMatch = Key<HighlightMatch>("highlightMatch", default: .bold, suite: preferencesSuite)
   static let ignoreAllAppsExceptListed = Key<Bool>("ignoreAllAppsExceptListed", default: false, suite: preferencesSuite)
   static let ignoreEvents = Key<Bool>("ignoreEvents", default: false, suite: preferencesSuite)

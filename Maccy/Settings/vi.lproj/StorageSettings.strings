@@ -12,3 +12,6 @@
 "NumberOfCopies" = "Sao chép nhiều nhất";
 "SortByTooltip" = "Mặc định: Sao chép mới nhất.";
 "CurrentSizeTooltip" = "Dung lượng hiện đang chiếm trên ổ đĩa.";
+"Security" = "Bảo mật:";
+"Encrypt" = "Mã hóa lịch sử";
+"EncryptDescription" = "Lưu lịch sử đã mã hóa trên ổ đĩa. Khóa được giữ trong chuỗi khóa của bạn.";

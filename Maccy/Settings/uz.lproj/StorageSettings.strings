@@ -12,3 +12,6 @@
 "SortByTooltip" = "Standart: Oxirgi nusxa vaqti.";
 "Title" = "Hotira";
 "Text" = "Matn";
+"Security" = "Xavfsizlik:";
+"Encrypt" = "Tarixni shifrlash";
+"EncryptDescription" = "Tarixni diskda shifrlangan holda saqlash. Kalit kalitlar to'plamingizda saqlanadi.";

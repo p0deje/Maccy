@@ -12,3 +12,6 @@
 "FirstCopiedAt" = "Date de première copie";
 "NumberOfCopies" = "Nombre de copies";
 "SortByTooltip" = "Par défaut : Date de dernière copie.";
+"Security" = "Sécurité :";
+"Encrypt" = "Chiffrer l'historique";
+"EncryptDescription" = "Stocker l'historique chiffré sur le disque. La clé est conservée dans votre trousseau.";

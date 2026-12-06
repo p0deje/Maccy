@@ -12,3 +12,6 @@
 "FirstCopiedAt" = "İlk kopyanın zamanı";
 "NumberOfCopies" = "Kopya sayısı";
 "SortByTooltip" = "Saptanmış: Son kopyanın zamanı.";
+"Security" = "Güvenlik:";
+"Encrypt" = "Geçmişi şifrele";
+"EncryptDescription" = "Geçmişi diskte şifreli olarak sakla. Anahtar anahtar zincirinizde tutulur.";

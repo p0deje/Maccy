@@ -1,5 +1,7 @@
 import AppKit.NSPasteboard
+import Defaults
 import Foundation
+import SQLite3
 import SwiftData
 
 @MainActor
@@ -17,6 +19,7 @@ class Storage {
   }
 
   private let url = URL.applicationSupportDirectory.appending(path: "Maccy/Storage.sqlite")
+  private var isStoredInMemoryOnly = false
 
   init() {
     var config = ModelConfiguration(url: url)
@@ -24,6 +27,7 @@ class Storage {
     #if DEBUG
     if AppDelegate.isTesting {
       config = ModelConfiguration(isStoredInMemoryOnly: true)
+      isStoredInMemoryOnly = true
     }
     #endif
 
@@ -70,6 +74,44 @@ class Storage {
     return unwanted.count
   }
 
+  // Encrypts or decrypts the stored history to match `Defaults[.encryptHistory]`,
+  // then compacts the database so no copies of the previous values remain in
+  // free pages or the write-ahead log.
+  @discardableResult
+  func applyEncryptionSetting() throws -> Int {
+    let items = try context.fetch(FetchDescriptor<HistoryItem>())
+    let changed = items.reduce(0) { count, item in item.reseal() ? count + 1 : count }
+
+    if changed > 0 {
+      context.processPendingChanges()
+      try context.save()
+      vacuum()
+    }
+
+    Defaults[.historyEncryptionApplied] = Defaults[.encryptHistory]
+    return changed
+  }
+
+  private func vacuum() {
+    guard !isStoredInMemoryOnly else {
+      return
+    }
+
+    var db: OpaquePointer?
+    guard sqlite3_open_v2(url.path, &db, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK else {
+      sqlite3_close(db)
+      return
+    }
+    defer { sqlite3_close(db) }
+
+    sqlite3_busy_timeout(db, 5_000)
+    let sql = "PRAGMA wal_checkpoint(TRUNCATE); VACUUM; PRAGMA wal_checkpoint(TRUNCATE);"
+    if sqlite3_exec(db, sql, nil, nil, nil) != SQLITE_OK {
+      let message = String(cString: sqlite3_errmsg(db))
+      History.shared.logger.error("Failed to vacuum storage: \(message)")
+    }
+  }
+
   // Titles stored before the sanitization in `HistoryItem.generateTitle()` may
   // contain scalars that hang CoreText on macOS 26. Such an item makes Maccy
   // spin at 100% CPU on every launch without ever drawing its window, so the
@@ -79,8 +121,8 @@ class Storage {
     let items = try context.fetch(FetchDescriptor<HistoryItem>())
     var count = 0
 
-    for item in items where item.title.containsScalarsUnsafeForTitleLayout {
-      item.title = item.title.removingScalarsUnsafeForTitleLayout()
+    for item in items where item.plainTitle.containsScalarsUnsafeForTitleLayout {
+      item.plainTitle = item.plainTitle.removingScalarsUnsafeForTitleLayout()
       count += 1
     }
 

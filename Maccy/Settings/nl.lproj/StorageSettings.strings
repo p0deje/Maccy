@@ -12,3 +12,6 @@
 "FirstCopiedAt" = "Tijd van eerste kopie";
 "NumberOfCopies" = "Aantal kopieën";
 "SortByTooltip" = "Standaard: Tijd van laatste kopie.";
+"Security" = "Beveiliging:";
+"Encrypt" = "Geschiedenis versleutelen";
+"EncryptDescription" = "Bewaar de geschiedenis versleuteld op schijf. De sleutel staat in je sleutelhanger.";

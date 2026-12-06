@@ -12,3 +12,6 @@
 "FirstCopiedAt" = "首次拷貝時間";
 "NumberOfCopies" = "拷貝次數";
 "SortByTooltip" = "預設：上次拷貝時間。";
+"Security" = "安全性：";
+"Encrypt" = "加密歷史記錄";
+"EncryptDescription" = "以加密形式在磁碟上儲存歷史記錄。密鑰保存在你的鑰匙圈中。";
