@@ -98,7 +98,7 @@ class Popup {
     var height = newHeight
 
     var minHeight = self.minimumHeight
-    // If the preview is non-empty make sure the window accomodates for it to be visible.
+    // If the preview is non-empty make sure the window accommodates for it to be visible.
     if AppState.shared.preview.state.isOpen && AppState.shared.navigator.leadSelection != nil {
       minHeight = max(minHeight, Self.minimumPreviewHeight)
     }
