@@ -11,8 +11,14 @@ extension String {
   // __NSCoreTypesetterTruncateLine into an infinite loop when the text is
   // laid out with .lineLimit(1) and .truncationMode(.middle), pinning a core
   // at 100% CPU with no way to recover from inside the app.
+  //
+  // U+200C ZERO WIDTH NON-JOINER triggers the same loop. Web pages wrap CJK
+  // text in it, so a copy from Chrome can carry one before the text and two
+  // after it, which is enough to hang the truncation.
+  // See https://github.com/p0deje/Maccy/issues/1658.
   private static let scalarsUnsafeForTitleLayout: Set<Unicode.Scalar> = [
-    "\u{FFFC}"
+    "\u{FFFC}",
+    "\u{200C}"
   ]
 
   var containsScalarsUnsafeForTitleLayout: Bool {
