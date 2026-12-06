@@ -12,3 +12,6 @@
 "Files" = "Fișiere";
 "SortByTooltip" = "Implicit: Data ultimei copii.";
 "CurrentSizeTooltip" = "Dimensiunea curentă pe disc.";
+"Security" = "Securitate:";
+"Encrypt" = "Criptează istoricul";
+"EncryptDescription" = "Stochează istoricul criptat pe disc. Cheia este păstrată în portchei.";

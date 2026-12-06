@@ -12,3 +12,6 @@
 "FirstCopiedAt" = "Čas prvního kopírování";
 "NumberOfCopies" = "Počet kopírování";
 "SortByTooltip" = "Výchozí: Čas posledního kopírování.";
+"Security" = "Zabezpečení:";
+"Encrypt" = "Šifrovat historii";
+"EncryptDescription" = "Ukládat historii na disk zašifrovanou. Klíč je uložen ve vaší klíčence.";

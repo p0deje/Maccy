@@ -12,3 +12,6 @@
 "FirstCopiedAt" = "Pirmosios kopijos laikas";
 "NumberOfCopies" = "Kopijų skaičius";
 "SortByTooltip" = "Numatytoji reikšmė: Paskutinės kopijos laikas.";
+"Security" = "Saugumas:";
+"Encrypt" = "Šifruoti istoriją";
+"EncryptDescription" = "Saugoti istoriją diske užšifruotą. Raktas laikomas jūsų raktinėje.";

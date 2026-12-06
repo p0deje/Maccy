@@ -114,6 +114,12 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     }
 
     Task {
+      for await _ in Defaults.updates(.encryptHistory, initial: false) {
+        applyEncryptionSetting()
+      }
+    }
+
+    Task {
       for await _ in Defaults.updates(.imageMaxHeight, initial: false) {
         for item in items {
           item.cleanupImages()
@@ -150,7 +156,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   @MainActor
   func insertIntoStorage(_ item: HistoryItem) throws {
-    logger.info("Inserting item with id '\(item.title)'")
+    logger.info("Inserting item with id '\(item.plainTitle)'")
     Storage.shared.context.insert(item)
     Storage.shared.context.processPendingChanges()
     try? Storage.shared.context.save()
@@ -174,11 +180,11 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       item.firstCopiedAt = existingHistoryItem.firstCopiedAt
       item.numberOfCopies += existingHistoryItem.numberOfCopies
       item.pin = existingHistoryItem.pin
-      item.title = existingHistoryItem.title
+      item.plainTitle = existingHistoryItem.plainTitle
       if !item.fromMaccy {
         item.application = existingHistoryItem.application
       }
-      logger.info("Removing duplicate item '\(item.title)'")
+      logger.info("Removing duplicate item '\(item.plainTitle)'")
       if let existingDecorator = firstStoredItem(where: { $0.item == existingHistoryItem }) {
         cleanup(existingDecorator)
         allUnpinnedItems.removeAll { $0 == existingDecorator }
@@ -189,7 +195,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       deleteFromStorage(existingHistoryItem)
     } else {
       Task {
-        Notifier.notify(body: item.title, sound: .write)
+        Notifier.notify(body: item.plainTitle, sound: .write)
       }
     }
 
@@ -390,7 +396,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     pasteStack = stack
 
     logger.info("Initialising PasteStack with \(stack.items.count) items")
-    logger.info("Copying \(item.item.title) from PasteStack")
+    logger.info("Copying \(item.item.plainTitle) from PasteStack")
 
     if modifierFlags.isEmpty {
       AppState.shared.popup.close()
@@ -428,7 +434,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       return
     }
 
-    logger.info("PasteStack pasted \(pasted.item.title)")
+    logger.info("PasteStack pasted \(pasted.item.plainTitle)")
 
     stack.items.removeFirst()
 
@@ -438,7 +444,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       return
     }
 
-    logger.info("Copying \(item.item.title) from PasteStack. \(stack.items.count) items remaining in stack.")
+    logger.info("Copying \(item.item.plainTitle) from PasteStack. \(stack.items.count) items remaining in stack.")
 
     Task {
       if stack.modifierFlags.isEmpty {
@@ -565,6 +571,19 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   }
 
   @MainActor
+  func applyEncryptionSetting() {
+    let enable = Defaults[.encryptHistory]
+    withLogging(enable ? "Encrypting history" : "Decrypting history") {
+      do {
+        let changed = try Storage.shared.applyEncryptionSetting()
+        logger.info("Re-stored \(changed) history items")
+      } catch {
+        logger.error("Failed to re-store history: \(String(reflecting: error))")
+      }
+    }
+  }
+
+  @MainActor
   private func updateTitlesForSpecialSymbols() {
     for item in items where item.item.imageData == nil {
       updateTitle(item: item, title: item.item.generateTitle())
@@ -574,7 +593,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   @MainActor
   private func updateTitle(item: HistoryItemDecorator, title: String) {
     item.title = title
-    item.item.title = title
+    item.item.plainTitle = title
   }
 
   private func updateUnpinnedShortcuts() {

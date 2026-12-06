@@ -173,6 +173,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       _ = try? Storage.shared.removeUnpersistableContents()
     }
 
+    // Finish converting the history if the app quit before it was done.
+    if Defaults[.encryptHistory] != Defaults[.historyEncryptionApplied] {
+      History.shared.applyEncryptionSetting()
+    }
+
     // The following defaults are not used in Maccy 2.x
     // and should be removed in 3.x.
     // - LaunchAtLogin__hasMigrated

@@ -12,3 +12,6 @@
 "FirstCopiedAt" = "最初にコピーした日時";
 "NumberOfCopies" = "コピー回数";
 "SortByTooltip" = "デフォルト：最後にコピーした日時。";
+"Security" = "セキュリティ：";
+"Encrypt" = "履歴を暗号化";
+"EncryptDescription" = "履歴を暗号化してディスクに保存します。鍵はキーチェーンに保管されます。";

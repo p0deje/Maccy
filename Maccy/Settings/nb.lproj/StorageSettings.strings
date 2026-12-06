@@ -12,3 +12,6 @@
 "FirstCopiedAt" = "Tidspunkt første kopiering";
 "NumberOfCopies" = "Antall ganger kopiert";
 "SortByTooltip" = "Standard: Tidspunkt siste kopiering.";
+"Security" = "Sikkerhet:";
+"Encrypt" = "Krypter historikk";
+"EncryptDescription" = "Lagre historikken kryptert på disken. Nøkkelen oppbevares i nøkkelringen din.";

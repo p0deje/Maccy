@@ -12,3 +12,6 @@
 "FirstCopiedAt" = "Első másolás ideje";
 "NumberOfCopies" = "Másolások száma";
 "SortByTooltip" = "Alapértelmezett: Utolsó másolás ideje.";
+"Security" = "Biztonság:";
+"Encrypt" = "Előzmények titkosítása";
+"EncryptDescription" = "Az előzmények titkosítva tárolódnak a lemezen. A kulcs a kulcskarikában van.";

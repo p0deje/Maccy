@@ -12,3 +12,6 @@
 "SizeTooltip" = "Nombre d'elements guardats a l'històric.\nPer defecte: 200.";
 "LastCopiedAt" = "Temps de l'última còpia";
 "CurrentSizeTooltip" = "";
+"Security" = "Seguretat:";
+"Encrypt" = "Xifra l'historial";
+"EncryptDescription" = "Desa l'historial xifrat al disc. La clau es guarda al clauer.";

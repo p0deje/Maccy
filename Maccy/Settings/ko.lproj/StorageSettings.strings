@@ -12,3 +12,6 @@
 "FirstCopiedAt" = "처음 복사한 시간";
 "NumberOfCopies" = "복사 횟수";
 "SortByTooltip" = "기본값: 마지막 복사한 시간.";
+"Security" = "보안:";
+"Encrypt" = "기록 암호화";
+"EncryptDescription" = "기록을 암호화하여 디스크에 저장합니다. 키는 키체인에 보관됩니다.";

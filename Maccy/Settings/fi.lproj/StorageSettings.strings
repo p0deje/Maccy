@@ -12,3 +12,6 @@
 "Text" = "";
 "Images" = "";
 "SizeTooltip" = "";
+"Security" = "Suojaus:";
+"Encrypt" = "Salaa historia";
+"EncryptDescription" = "Tallenna historia levylle salattuna. Avain säilytetään avainnipussasi.";
