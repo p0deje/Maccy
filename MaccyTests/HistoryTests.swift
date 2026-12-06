@@ -407,6 +407,20 @@ extension SharedStateTests {
       try assertStorageCounts(items: 1, contents: 1)
     }
 
+    @Test("A retained history row can render after deletion")
+    func renderingRetainedRowAfterDeletion() throws {
+      let row = history.add(historyItem("lab-text"))
+      #expect(row.item.text == "lab-text")
+      let label = row.accessibilityLabel
+
+      history.delete(row)
+
+      #expect(row.item.contents.isEmpty)
+      #expect(row.item.text == nil)
+      #expect(row.accessibilityLabel == label)
+      try assertStorageCounts(items: 0, contents: 0)
+    }
+
     @Test("Cleaning up orphaned contents")
     func cleaningUpOrphanedContents() throws {
       let live = history.add(historyItem("live"))
