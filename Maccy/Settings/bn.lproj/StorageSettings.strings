@@ -12,3 +12,6 @@
 "FirstCopiedAt" = "";
 "NumberOfCopies" = "";
 "SortByTooltip" = "";
+"Security" = "নিরাপত্তা:";
+"Encrypt" = "ইতিহাস এনক্রিপ্ট করুন";
+"EncryptDescription" = "ইতিহাস ডিস্কে এনক্রিপ্ট করে সংরক্ষণ করুন। চাবিটি আপনার কিচেইনে রাখা হয়।";

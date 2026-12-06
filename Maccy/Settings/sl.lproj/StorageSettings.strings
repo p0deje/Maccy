@@ -12,3 +12,6 @@
 "FirstCopiedAt" = "Čas prvega kopiranja";
 "NumberOfCopies" = "Število kopiranj";
 "SortByTooltip" = "Privzeto: Čas zadnjega kopiranja.";
+"Security" = "Varnost:";
+"Encrypt" = "Šifriraj zgodovino";
+"EncryptDescription" = "Shranjuj zgodovino na disku šifrirano. Ključ je shranjen v vaši verigi ključev.";

@@ -12,3 +12,6 @@
 "FirstCopiedAt" = "Zeitpunkt des ersten Eintrags";
 "NumberOfCopies" = "Häufigkeit der Einträge";
 "SortByTooltip" = "Standard: Zeitpunkt des letzten Eintrags.";
+"Security" = "Sicherheit:";
+"Encrypt" = "Verlauf verschlüsseln";
+"EncryptDescription" = "Den Verlauf verschlüsselt auf dem Datenträger speichern. Der Schlüssel liegt in deinem Schlüsselbund.";

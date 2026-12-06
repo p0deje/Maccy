@@ -28,7 +28,7 @@ struct ItemEditorView: View {
 
   init(for item: HistoryItemDecorator) {
     self.item = item
-    self._editableTitle = State(initialValue: item.item.title)
+    self._editableTitle = State(initialValue: item.item.plainTitle)
     self._editableContent = State(initialValue: LargeTextView.EditorState(text: item.previewText.string))
     self._selectedPin = State(initialValue: item.item.pin)
 
@@ -182,15 +182,15 @@ struct ItemEditorView: View {
   }
 
   private var hasChangesToApply: Bool {
-    let titleChanged = !item.hasImage && editableTitle != item.item.title
+    let titleChanged = !item.hasImage && editableTitle != item.item.plainTitle
     let pinChanged = selectedPin != nil && selectedPin != item.item.pin
     let contentChanged = (isTextContent || isRichText) && editableContent.hasChanges
     return titleChanged || pinChanged || contentChanged
   }
 
   private func applyChanges() {
-    if !item.hasImage && editableTitle != item.item.title {
-      item.item.title = editableTitle
+    if !item.hasImage && editableTitle != item.item.plainTitle {
+      item.item.plainTitle = editableTitle
       item.title = editableTitle
     }
 
@@ -209,7 +209,7 @@ struct ItemEditorView: View {
     if let index = historyItem.contents.firstIndex(where: {
       $0.type == stringType
     }) {
-      historyItem.contents[index].value = data
+      historyItem.contents[index].data = data
     } else {
       historyItem.contents.append(
         HistoryItemContent(type: stringType, value: data)

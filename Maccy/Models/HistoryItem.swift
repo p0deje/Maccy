@@ -79,17 +79,63 @@ class HistoryItem {
   var lastCopiedAt: Date = Date.now
   var numberOfCopies: Int = 1
   var pin: String?
-  var title = ""
+  // Stored title, possibly encrypted. Use `plainTitle` to read and write it.
+  private var title = ""
 
   @Relationship(deleteRule: .cascade, inverse: \HistoryItemContent.item)
   var contents: [HistoryItemContent] = []
 
   @Transient private var cachedDecodedImage: NSImage?
+  @Transient private var cachedTitle: String?
+  @Transient private var cachedSealedTitle: String?
 
   init(contents: [HistoryItemContent] = []) {
     self.firstCopiedAt = firstCopiedAt
     self.lastCopiedAt = lastCopiedAt
     self.contents = contents
+  }
+
+  var plainTitle: String {
+    get {
+      // Always read the stored title so observers keep tracking it.
+      let stored = title
+      guard HistoryEncryption.isSealed(stored) else {
+        return stored
+      }
+      if let cachedTitle, cachedSealedTitle == stored {
+        return cachedTitle
+      }
+      let plain = HistoryEncryption.shared.open(stored)
+      cachedSealedTitle = stored
+      cachedTitle = plain
+      return plain
+    }
+    set {
+      title = HistoryEncryption.shared.seal(newValue)
+    }
+  }
+
+  var isEncrypted: Bool {
+    HistoryEncryption.isSealed(title) || contents.contains(where: \.isEncrypted)
+  }
+
+  // Re-stores the title and contents if they don't match the current
+  // encryption setting. Returns whether anything changed.
+  @discardableResult
+  func reseal() -> Bool {
+    var changed = false
+    if !title.isEmpty && HistoryEncryption.isSealed(title) != HistoryEncryption.shared.isEnabled {
+      let plain = plainTitle
+      // Never overwrite a title that cannot be decrypted (e.g. keychain access denied).
+      if !(plain.isEmpty && HistoryEncryption.isSealed(title)) {
+        plainTitle = plain
+        changed = HistoryEncryption.isSealed(title) == HistoryEncryption.shared.isEnabled
+      }
+    }
+    for content in contents where content.reseal() {
+      changed = true
+    }
+    return changed
   }
 
   func supersedes(_ item: HistoryItem) -> Bool {
@@ -98,7 +144,7 @@ class HistoryItem {
         !Self.transientTypes.contains(content.type)
       }
       .allSatisfy { content in
-        contents.contains(where: { $0.type == content.type && $0.value == content.value })
+        contents.contains(where: { $0.type == content.type && $0.data == content.data })
       }
   }
 
@@ -112,7 +158,7 @@ class HistoryItem {
           imageData: pasteboardImageData,
           fileURL: universalClipboardImageURL
         ) {
-          self.title = recognizedText
+          self.plainTitle = recognizedText
         }
       }
       return ""
@@ -152,7 +198,7 @@ class HistoryItem {
     } else if let html = html, !html.string.isEmpty {
       html.string
     } else {
-      title
+      plainTitle
     }
   }
 
@@ -240,13 +286,13 @@ class HistoryItem {
       return types.contains(NSPasteboard.PasteboardType(content.type))
     })
 
-    return content?.value
+    return content?.data
   }
 
   private func allContentData(_ types: [NSPasteboard.PasteboardType]) -> [Data] {
     return contents
       .filter { types.contains(NSPasteboard.PasteboardType($0.type)) }
-      .compactMap { $0.value }
+      .compactMap { $0.data }
   }
 
   nonisolated private static let textRecognitionQueue = DispatchQueue(

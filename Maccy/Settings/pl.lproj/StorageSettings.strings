@@ -12,3 +12,6 @@
 "FirstCopiedAt" = "Czas pierwszego kopiowania";
 "NumberOfCopies" = "Liczba kopii";
 "SortByTooltip" = "Domyślnie: Czas ostatniego kopiowania.";
+"Security" = "Bezpieczeństwo:";
+"Encrypt" = "Szyfruj historię";
+"EncryptDescription" = "Przechowuj historię na dysku w postaci zaszyfrowanej. Klucz jest przechowywany w pęku kluczy.";

@@ -12,3 +12,6 @@
 "FirstCopiedAt" = "";
 "NumberOfCopies" = "";
 "SortByTooltip" = "";
+"Security" = "Ασφάλεια:";
+"Encrypt" = "Κρυπτογράφηση ιστορικού";
+"EncryptDescription" = "Αποθήκευση του ιστορικού κρυπτογραφημένου στον δίσκο. Το κλειδί φυλάσσεται στην κλειδοθήκη σας.";

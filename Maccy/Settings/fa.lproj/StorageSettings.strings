@@ -12,3 +12,6 @@
 "FirstCopiedAt" = "";
 "NumberOfCopies" = "";
 "SortByTooltip" = "";
+"Security" = "امنیت:";
+"Encrypt" = "رمزگذاری تاریخچه";
+"EncryptDescription" = "تاریخچه به صورت رمزگذاری‌شده روی دیسک ذخیره شود. کلید در زنجیره کلید شما نگهداری می‌شود.";

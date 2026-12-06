@@ -12,3 +12,6 @@
 "FirstCopiedAt" = "Más antiguos, primero";
 "NumberOfCopies" = "Número de copias";
 "SortByTooltip" = "Por defecto: Más nuevos, primero.";
+"Security" = "Seguridad:";
+"Encrypt" = "Cifrar historial";
+"EncryptDescription" = "Guardar el historial cifrado en el disco. La clave se guarda en tu llavero.";

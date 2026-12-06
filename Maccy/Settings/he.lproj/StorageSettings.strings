@@ -12,3 +12,6 @@
 "NumberOfCopies" = "מספר עותקים";
 "SortByTooltip" = "ברירת מחדל: מועד העותק האחרון.";
 "CurrentSizeTooltip" = "גודל נוכחי בדיסק.";
+"Security" = "אבטחה:";
+"Encrypt" = "הצפנת היסטוריה";
+"EncryptDescription" = "שמירת ההיסטוריה מוצפנת בדיסק. המפתח נשמר במחזיק המפתחות שלך.";

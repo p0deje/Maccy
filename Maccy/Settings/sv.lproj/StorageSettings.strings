@@ -12,3 +12,6 @@
 "FirstCopiedAt" = "";
 "NumberOfCopies" = "";
 "SortByTooltip" = "";
+"Security" = "Säkerhet:";
+"Encrypt" = "Kryptera historik";
+"EncryptDescription" = "Lagra historiken krypterad på disken. Nyckeln förvaras i din nyckelring.";

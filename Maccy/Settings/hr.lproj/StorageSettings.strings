@@ -12,3 +12,6 @@
 "NumberOfCopies" = "Broj kopija";
 "SortByTooltip" = "Standardno: Vrijeme zadnje kopije.";
 "CurrentSizeTooltip" = "Trenutna veličina na disku.";
+"Security" = "Sigurnost:";
+"Encrypt" = "Šifriraj povijest";
+"EncryptDescription" = "Spremaj povijest šifriranu na disku. Ključ se čuva u vašem privjesku ključeva.";

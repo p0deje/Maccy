@@ -12,3 +12,6 @@
 "FirstCopiedAt" = "Time of first copy";
 "NumberOfCopies" = "Number of copies";
 "SortByTooltip" = "Default: Time of last copy.";
+"Security" = "Security:";
+"Encrypt" = "Encrypt history";
+"EncryptDescription" = "Store history encrypted on disk. The key is kept in your keychain.";

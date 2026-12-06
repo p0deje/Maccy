@@ -12,3 +12,6 @@
 "FirstCopiedAt" = "Data da primeira cópia";
 "NumberOfCopies" = "Número de cópias";
 "SortByTooltip" = "Padrão: Data de última cópia.";
+"Security" = "Segurança:";
+"Encrypt" = "Criptografar histórico";
+"EncryptDescription" = "Armazenar o histórico criptografado no disco. A chave fica guardada nas suas Chaves.";

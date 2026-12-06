@@ -12,3 +12,6 @@
 "FirstCopiedAt" = "Tempo della prima copia";
 "NumberOfCopies" = "Numero di copie";
 "SortByTooltip" = "Default: Tempo dell'ultima copia.";
+"Security" = "Sicurezza:";
+"Encrypt" = "Cifra la cronologia";
+"EncryptDescription" = "Salva la cronologia cifrata sul disco. La chiave è conservata nel tuo portachiavi.";
