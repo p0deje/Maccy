@@ -50,9 +50,28 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   var thumbnailImageGenerationTask: Task<(), Error>?
   var previewImage: NSImage?
   // Only a selected preview/editor asks for text. Constructing the history list never reads bodies.
+  // Cached once read: a preview body, the editor and the menu bar title all ask repeatedly,
+  // and every miss is a payload file read plus a full String copy on the main thread.
   var previewText: SizedString {
-    SizedString(item.previewableText, maxParagraphBytes: Self.previewMaxParagraphSize)
+    let identity = textIdentity
+    if let cachedPreviewText, cachedPreviewText.identity == identity {
+      return cachedPreviewText.text
+    }
+    let text = SizedString(item.previewableText, maxParagraphBytes: Self.previewMaxParagraphSize)
+    cachedPreviewText = (identity, text)
+    return text
   }
+
+  @ObservationIgnored
+  private var cachedPreviewText: (identity: String, text: SizedString)?
+
+  /// Changes whenever a content is added, removed, edited or externalized. Reads no payload bytes.
+  private var textIdentity: String {
+    item.contents
+      .map { "\($0.type)|\($0.payloadKey ?? "")|\($0.payloadSize)" }
+      .joined(separator: "\u{1}")
+  }
+
   var thumbnailImage: NSImage?
   var applicationImage: ApplicationImage
 
@@ -126,10 +145,11 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
 
   @MainActor
   func ensureThumbnailImage() {
-    guard thumbnailImage == nil, thumbnailImageGenerationTask == nil, let url = item.imageURL else { return }
+    guard thumbnailImage == nil, thumbnailImageGenerationTask == nil,
+          let source = item.imageSource else { return }
     thumbnailImageGenerationTask = Task { [weak self] in
       let decoded = await ImageDecoder.loadThumbnail(
-        at: url, fitting: Self.thumbnailImageSize, scale: NSScreen.forPopup?.backingScaleFactor ?? 1
+        from: source, fitting: Self.thumbnailImageSize, scale: NSScreen.forPopup?.backingScaleFactor ?? 1
       )
       guard !Task.isCancelled, let self else { return }
       thumbnailImage = decoded?.makeImage()
@@ -139,10 +159,11 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
 
   @MainActor
   func ensurePreviewImage() {
-    guard previewImage == nil, previewImageGenerationTask == nil, let url = item.imageURL else { return }
+    guard previewImage == nil, previewImageGenerationTask == nil,
+          let source = item.imageSource else { return }
     previewImageGenerationTask = Task { [weak self] in
       let decoded = await ImageDecoder.loadThumbnail(
-        at: url, fitting: Self.previewImageSize, scale: NSScreen.forPopup?.backingScaleFactor ?? 1
+        from: source, fitting: Self.previewImageSize, scale: NSScreen.forPopup?.backingScaleFactor ?? 1
       )
       guard !Task.isCancelled, let self else { return }
       previewImage = decoded?.makeImage()
@@ -180,9 +201,9 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
 
   @MainActor
   func sizeImages() {
-    guard let url = item.imageURL else { return }
-    previewImage = ImageDecoder.thumbnail(at: url, fitting: Self.previewImageSize)
-    thumbnailImage = ImageDecoder.thumbnail(at: url, fitting: Self.thumbnailImageSize)
+    guard let source = item.imageSource else { return }
+    previewImage = ImageDecoder.thumbnail(from: source, fitting: Self.previewImageSize)
+    thumbnailImage = ImageDecoder.thumbnail(from: source, fitting: Self.thumbnailImageSize)
   }
 
   func highlight(_ query: String, _ ranges: [Range<String.Index>]) {

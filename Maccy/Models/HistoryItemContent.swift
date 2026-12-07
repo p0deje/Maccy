@@ -49,11 +49,18 @@ class HistoryItemContent {
     return try PayloadStore.shared.read(payloadKey)
   }
 
+  /// Prefers the payload file; falls back to the inline bytes retained when a payload write failed,
+  /// so a failed write hides nothing that is still readable.
+  var payloadSource: ImageDecoder.Source? {
+    if let payloadKey, let url = try? PayloadStore.shared.url(for: payloadKey) { return .file(url) }
+    return inlineValue.map { .data($0) }
+  }
+
   var payloadURL: URL? {
     payloadKey.flatMap { try? PayloadStore.shared.url(for: $0) }
   }
 
-  /// Migrate legacy bytes one content at a time, then release them from the SwiftData object graph.
+  /// Write the inline bytes to the payload store, then release them from the SwiftData object graph.
   func externalize() throws {
     guard let data = inlineValue else { return }
     let key = try PayloadStore.shared.write(data)
@@ -62,16 +69,19 @@ class HistoryItemContent {
     inlineValue = nil
   }
 
-  static func externalizeLegacyPayloads(in container: ModelContainer) throws {
+  static func externalizeLegacyPayloads(in container: ModelContainer, batchSize: Int = 50) throws {
     while try autoreleasepool(invoking: { () throws -> Bool in
       let context = ModelContext(container)
       context.autosaveEnabled = false
       var descriptor = FetchDescriptor(predicate: legacyPredicate)
-      descriptor.fetchLimit = 1
-      guard let content = try context.fetch(descriptor).first else { return false }
-      try content.externalize()
+      descriptor.fetchLimit = batchSize
+      let contents = try context.fetch(descriptor)
+      guard !contents.isEmpty else { return false }
+      for content in contents {
+        try content.externalize()
+      }
       try context.save()
-      return true
+      return contents.count == batchSize
     }) {}
   }
 

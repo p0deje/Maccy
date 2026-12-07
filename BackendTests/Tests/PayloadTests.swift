@@ -17,7 +17,6 @@ struct PayloadTests {
     let key = try store.write(bytes)
     #expect(try store.write(bytes) == key)
     #expect(try store.read(key) == bytes)
-    #expect(try store.size(of: key) == bytes.count)
     #expect(try FileManager.default.contentsOfDirectory(atPath: root.path).count == 1)
     #expect(try store.collectGarbage(keeping: [key]) == 0)
     #expect(try store.collectGarbage(keeping: []) == 1)
@@ -95,8 +94,45 @@ struct PayloadTests {
     let representation = try #require(image.representations.first)
     #expect(representation.pixelsWide <= 20)
     #expect(representation.pixelsHigh <= 40)
-    let cancelled = Task { await ImageDecoder.loadThumbnail(at: url, fitting: NSSize(width: 80, height: 40), scale: 1) }
+    let cancelled = Task {
+      await ImageDecoder.loadThumbnail(from: .file(url), fitting: NSSize(width: 80, height: 40), scale: 1)
+    }
     cancelled.cancel()
     #expect(await cancelled.value == nil)
+  }
+
+  /// macOS writes a Retina screenshot's pasteboard TIFF as a 2x page tagged 144 DPI. `dimensions` keeps
+  /// reporting pixels, as the preview's "Dimensions" row always did, but fitting happens in points so a
+  /// 32-point image is not scaled up to 64.
+  @Test func highDPIImageIsFittedInPoints() throws {
+    let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID()).tiff")
+    defer { try? FileManager.default.removeItem(at: url) }
+    let bitmap = try #require(NSBitmapImageRep(
+      bitmapDataPlanes: nil, pixelsWide: 64, pixelsHigh: 64,
+      bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+      colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+    ))
+    bitmap.size = NSSize(width: 32, height: 32)
+    let image = NSImage(size: NSSize(width: 32, height: 32))
+    image.addRepresentation(bitmap)
+    try #require(image.tiffRepresentation).write(to: url)
+    #expect(ImageDecoder.dimensions(at: url) == NSSize(width: 64, height: 64))
+    // 32 points fits inside the 340x40 point thumbnail box, so the image keeps its own size.
+    let thumbnail = try #require(ImageDecoder.thumbnail(at: url, fitting: NSSize(width: 340, height: 40)))
+    #expect(thumbnail.size == NSSize(width: 32, height: 32))
+    #expect(try #require(thumbnail.representations.first).pixelsWide <= 32)
+  }
+
+  /// A failed payload write keeps the bytes inline; decoding has to work without a file.
+  @Test func decodesFromInlineData() throws {
+    let bitmap = try #require(NSBitmapImageRep(
+      bitmapDataPlanes: nil, pixelsWide: 200, pixelsHigh: 100,
+      bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+      colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+    ))
+    let png = try #require(bitmap.representation(using: .png, properties: [:]))
+    #expect(ImageDecoder.dimensions(of: .data(png)) == NSSize(width: 200, height: 100))
+    let image = try #require(ImageDecoder.thumbnail(from: .data(png), fitting: NSSize(width: 80, height: 40)))
+    #expect(image.size == NSSize(width: 80, height: 40))
   }
 }

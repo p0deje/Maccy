@@ -51,10 +51,6 @@ nonisolated final class PayloadStore: Sendable {
     try Data(contentsOf: url(for: key))
   }
 
-  func size(of key: String) throws -> Int {
-    try url(for: key).resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-  }
-
   /// Run only after database changes have been saved. Shared payloads stay until their last reference disappears.
   @discardableResult
   func collectGarbage(keeping keys: Set<String>) throws -> Int {

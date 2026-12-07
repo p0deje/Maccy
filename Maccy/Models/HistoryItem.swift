@@ -85,6 +85,7 @@ class HistoryItem {
   var contents: [HistoryItemContent] = []
 
   @Transient private var recognitionTask: Task<Void, Never>?
+  @Transient private var cachedImageDimensions: (key: String?, size: NSSize?)?
 
   func cancelRecognition() {
     recognitionTask?.cancel()
@@ -109,10 +110,10 @@ class HistoryItem {
 
   @MainActor
   func generateTitle() -> String {
-    if let imageURL {
+    if let imageSource {
       cancelRecognition()
       recognitionTask = Task { [weak self] in
-        let recognizedText = await Self.recognizeText(fileURL: imageURL)
+        let recognizedText = await Self.recognizeText(source: imageSource)
         guard !Task.isCancelled else { return }
         if let recognizedText { self?.title = recognizedText }
         self?.recognitionTask = nil
@@ -187,24 +188,48 @@ class HistoryItem {
   }
 
   // Compatibility for callers requesting a full image. The model never retains it.
-  var image: NSImage? { imageURL.flatMap { NSImage(contentsOf: $0) } }
+  var image: NSImage? {
+    switch imageSource {
+    case .file(let url): return NSImage(contentsOf: url)
+    case .data(let data): return NSImage(data: data)
+    case nil: return nil
+    }
+  }
 
-  var hasImage: Bool { imageURL != nil }
+  var hasImage: Bool { imageSource != nil }
+
+  /// The image payload file, or the inline bytes still held after a failed payload write.
+  var imageSource: ImageDecoder.Source? {
+    if let content = imageContent { return content.payloadSource }
+    guard universalClipboardImage, let url = fileURLs.first else { return nil }
+    return .file(url)
+  }
 
   var imageURL: URL? {
-    if let content = contents.first(where: { Self.imageTypes.contains(NSPasteboard.PasteboardType($0.type)) }),
-       content.hasValue {
-      return content.payloadURL
-    }
+    if let content = imageContent { return content.payloadURL }
     return universalClipboardImage ? fileURLs.first : nil
   }
 
-  var imageDimensions: NSSize? { imageURL.flatMap(ImageDecoder.dimensions) }
+  /// Read from the file header, so cache it: list rows and accessibility ask on every view update.
+  var imageDimensions: NSSize? {
+    let key = imageContent?.payloadKey ?? imageURL?.path
+    if let cachedImageDimensions, cachedImageDimensions.key == key {
+      return cachedImageDimensions.size
+    }
+    let size = imageSource.flatMap(ImageDecoder.dimensions(of:))
+    cachedImageDimensions = (key, size)
+    return size
+  }
 
   var imageByteCount: Int? {
-    if let content = contents.first(where: { Self.imageTypes.contains(NSPasteboard.PasteboardType($0.type)) }),
-       content.hasValue { return content.payloadSize }
+    if let content = imageContent { return content.payloadSize }
     return imageURL.flatMap { try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize }
+  }
+
+  private var imageContent: HistoryItemContent? {
+    contents.first {
+      Self.imageTypes.contains(NSPasteboard.PasteboardType($0.type)) && $0.hasValue
+    }
   }
 
   func containsContent(_ types: [NSPasteboard.PasteboardType]) -> Bool {
@@ -266,7 +291,7 @@ class HistoryItem {
 
   /// Runs OCR on a dedicated queue so the blocking Vision call never occupies
   /// a thread of Swift's cooperative pool or the main thread.
-  nonisolated private static func recognizeText(fileURL: URL) async -> String? {
+  nonisolated private static func recognizeText(source: ImageDecoder.Source) async -> String? {
     let cancellation = WorkCancellation()
     return await withTaskCancellationHandler {
       await withCheckedContinuation { continuation in
@@ -275,7 +300,7 @@ class HistoryItem {
             continuation.resume(returning: nil)
             return
           }
-          let result = autoreleasepool { performTextRecognition(fileURL: fileURL) }
+          let result = autoreleasepool { performTextRecognition(source: source) }
           continuation.resume(returning: cancellation.isCancelled ? nil : result)
         }
       }
@@ -284,9 +309,13 @@ class HistoryItem {
     }
   }
 
-  nonisolated private static func performTextRecognition(fileURL: URL) -> String? {
-    // Queue only file references; pending OCR requests cannot retain original clipboard Data.
-    let requestHandler = VNImageRequestHandler(url: fileURL)
+  nonisolated private static func performTextRecognition(source: ImageDecoder.Source) -> String? {
+    // Queue a file reference whenever one exists; a pending OCR request then holds no clipboard bytes.
+    let requestHandler: VNImageRequestHandler
+    switch source {
+    case .file(let url): requestHandler = VNImageRequestHandler(url: url)
+    case .data(let data): requestHandler = VNImageRequestHandler(data: data)
+    }
     let request = VNRecognizeTextRequest()
     request.recognitionLevel = .accurate
     request.automaticallyDetectsLanguage = true
