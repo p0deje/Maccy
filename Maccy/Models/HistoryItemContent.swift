@@ -56,10 +56,6 @@ class HistoryItemContent {
     return inlineValue.map { .data($0) }
   }
 
-  var payloadURL: URL? {
-    payloadKey.flatMap { try? PayloadStore.shared.url(for: $0) }
-  }
-
   /// Write the inline bytes to the payload store, then release them from the SwiftData object graph.
   func externalize() throws {
     guard let data = inlineValue else { return }

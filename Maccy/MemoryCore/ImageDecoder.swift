@@ -33,12 +33,11 @@ nonisolated enum ImageDecoder {
 
   static func dimensions(of source: Source) -> NSSize? {
     guard let imageSource = makeSource(source),
-          let properties = CGImageSourceCopyPropertiesAtIndex(imageSource, 0, nil) as? [CFString: Any],
-          let size = pixelSize(properties) else { return nil }
-    return size
+          let properties = CGImageSourceCopyPropertiesAtIndex(imageSource, 0, nil) as? [CFString: Any] else {
+      return nil
+    }
+    return pixelSize(properties)
   }
-
-  static func dimensions(at url: URL) -> NSSize? { dimensions(of: .file(url)) }
 
   static func loadThumbnail(from source: Source, fitting size: NSSize, scale: CGFloat) async -> DecodedImage? {
     let cancellation = WorkCancellation()
@@ -58,12 +57,8 @@ nonisolated enum ImageDecoder {
     }
   }
 
-  static func thumbnail(from source: Source, fitting size: NSSize, scale: CGFloat = 1) -> NSImage? {
-    decode(source, fitting: size, scale: scale)?.makeImage()
-  }
-
-  static func thumbnail(at url: URL, fitting size: NSSize, scale: CGFloat = 1) -> NSImage? {
-    thumbnail(from: .file(url), fitting: size, scale: scale)
+  static func thumbnail(from source: Source, fitting size: NSSize) -> NSImage? {
+    decode(source, fitting: size, scale: 1)?.makeImage()
   }
 
   private static func makeSource(_ source: Source) -> CGImageSource? {
@@ -93,14 +88,14 @@ nonisolated enum ImageDecoder {
 
   private static func decode(_ source: Source, fitting size: NSSize, scale: CGFloat) -> DecodedImage? {
     autoreleasepool {
-      guard size.width > 0, size.height > 0, scale > 0,
+      guard size.width > 0, size.height > 0,
             let imageSource = makeSource(source),
             let properties = CGImageSourceCopyPropertiesAtIndex(imageSource, 0, nil) as? [CFString: Any],
             let pixels = pixelSize(properties) else { return nil }
+      // Pasteboard TIFFs store Retina images as 2x pixels tagged 144 DPI. Fit the point size, like
+      // the previous `NSImage.resized(to:)`, then decode enough pixels for the screen.
       let points = pointScale(properties)
       let logical = NSSize(width: pixels.width / points, height: pixels.height / points)
-      guard logical.width > 0, logical.height > 0 else { return nil }
-      // Fit in points, like the previous `NSImage.resized(to:)`, then decode enough pixels for the screen.
       let fit = min(1, size.width / logical.width, size.height / logical.height)
       let displaySize = NSSize(width: logical.width * fit, height: logical.height * fit)
       let pixelRatio = min(

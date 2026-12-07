@@ -51,25 +51,29 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   var previewImage: NSImage?
   // Only a selected preview/editor asks for text. Constructing the history list never reads bodies.
   // Cached once read: a preview body, the editor and the menu bar title all ask repeatedly,
-  // and every miss is a payload file read plus a full String copy on the main thread.
+  // and every miss is a payload read plus a full String copy on the main thread.
   var previewText: SizedString {
-    let identity = textIdentity
-    if let cachedPreviewText, cachedPreviewText.identity == identity {
+    let version = contentsVersion
+    if let cachedPreviewText, cachedPreviewText.version == version {
       return cachedPreviewText.text
     }
     let text = SizedString(item.previewableText, maxParagraphBytes: Self.previewMaxParagraphSize)
-    cachedPreviewText = (identity, text)
+    cachedPreviewText = (version, text)
     return text
   }
 
   @ObservationIgnored
-  private var cachedPreviewText: (identity: String, text: SizedString)?
+  private var cachedPreviewText: (version: Int, text: SizedString)?
 
   /// Changes whenever a content is added, removed, edited or externalized. Reads no payload bytes.
-  private var textIdentity: String {
-    item.contents
-      .map { "\($0.type)|\($0.payloadKey ?? "")|\($0.payloadSize)" }
-      .joined(separator: "\u{1}")
+  private var contentsVersion: Int {
+    var hasher = Hasher()
+    for content in item.contents {
+      hasher.combine(content.type)
+      hasher.combine(content.payloadKey)
+      hasher.combine(content.payloadSize)
+    }
+    return hasher.finalize()
   }
 
   var thumbnailImage: NSImage?

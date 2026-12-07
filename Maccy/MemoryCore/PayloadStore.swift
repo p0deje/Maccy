@@ -4,19 +4,15 @@ import Foundation
 /// Immutable, content-addressed payloads. No raw clipboard bytes are cached here.
 nonisolated final class PayloadStore: Sendable {
   static let shared: PayloadStore = {
-    let testing = CommandLine.arguments.contains("enable-testing") ||
-      ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
-    #if BACKEND_TESTING
-    let directory = FileManager.default.temporaryDirectory.appending(path: "Maccy-backend-\(UUID())")
-    #else
-    let directory = testing
-      ? FileManager.default.temporaryDirectory.appending(path: "Maccy-tests-\(UUID())")
-      : URL.applicationSupportDirectory.appending(path: "Maccy/Payloads")
+    #if DEBUG
+    if AppDelegate.isTesting {
+      return PayloadStore(directory: FileManager.default.temporaryDirectory.appending(path: "Maccy-\(UUID())"))
+    }
     #endif
-    return PayloadStore(directory: directory)
+    return PayloadStore(directory: URL.applicationSupportDirectory.appending(path: "Maccy/Payloads"))
   }()
 
-  enum Failure: Error { case invalidKey, missingPayload(String) }
+  enum Failure: Error { case invalidKey }
   let directory: URL
 
   init(directory: URL) { self.directory = directory }
@@ -32,7 +28,6 @@ nonisolated final class PayloadStore: Sendable {
     return directory.appending(path: key)
   }
 
-  @discardableResult
   func write(_ data: Data) throws -> String {
     let key = Self.digest(data)
     let target = try url(for: key)
@@ -52,18 +47,14 @@ nonisolated final class PayloadStore: Sendable {
   }
 
   /// Run only after database changes have been saved. Shared payloads stay until their last reference disappears.
-  @discardableResult
-  func collectGarbage(keeping keys: Set<String>) throws -> Int {
-    guard FileManager.default.fileExists(atPath: directory.path) else { return 0 }
+  func collectGarbage(keeping keys: Set<String>) throws {
+    guard FileManager.default.fileExists(atPath: directory.path) else { return }
     let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
-    var removed = 0
     for file in files where !keys.contains(file.lastPathComponent) {
       // Ignore temporary files and anything not owned by this store.
       guard (try? url(for: file.lastPathComponent)) != nil else { continue }
       try FileManager.default.removeItem(at: file)
-      removed += 1
     }
-    return removed
   }
 
   var diskSize: Int64 {

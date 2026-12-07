@@ -201,18 +201,12 @@ class HistoryItem {
   /// The image payload file, or the inline bytes still held after a failed payload write.
   var imageSource: ImageDecoder.Source? {
     if let content = imageContent { return content.payloadSource }
-    guard universalClipboardImage, let url = fileURLs.first else { return nil }
-    return .file(url)
-  }
-
-  var imageURL: URL? {
-    if let content = imageContent { return content.payloadURL }
-    return universalClipboardImage ? fileURLs.first : nil
+    return universalClipboardImageURL.map { .file($0) }
   }
 
   /// Read from the file header, so cache it: list rows and accessibility ask on every view update.
   var imageDimensions: NSSize? {
-    let key = imageContent?.payloadKey ?? imageURL?.path
+    let key = imageContent?.payloadKey ?? universalClipboardImageURL?.path
     if let cachedImageDimensions, cachedImageDimensions.key == key {
       return cachedImageDimensions.size
     }
@@ -223,7 +217,11 @@ class HistoryItem {
 
   var imageByteCount: Int? {
     if let content = imageContent { return content.payloadSize }
-    return imageURL.flatMap { try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize }
+    return universalClipboardImageURL.flatMap { try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize }
+  }
+
+  private var universalClipboardImageURL: URL? {
+    universalClipboardImage ? fileURLs.first : nil
   }
 
   private var imageContent: HistoryItemContent? {

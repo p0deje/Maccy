@@ -20,35 +20,27 @@ class Storage {
 
   init() {
     var config = ModelConfiguration(url: url)
+    var isPersistent = true
 
     #if DEBUG
     if AppDelegate.isTesting {
       config = ModelConfiguration(isStoredInMemoryOnly: true)
+      isPersistent = false
     }
     #endif
 
     do {
       let legacyURL = URL.applicationSupportDirectory.appending(path: "Maccy/Storage.sqlite")
-      #if DEBUG
-      let shouldImport = !AppDelegate.isTesting
-      #else
-      let shouldImport = true
-      #endif
-      if shouldImport, !FileManager.default.fileExists(atPath: url.path),
+      if isPersistent, !FileManager.default.fileExists(atPath: url.path),
          FileManager.default.fileExists(atPath: legacyURL.path) {
         try DatabaseSnapshot.copy(from: legacyURL, to: url)
       }
       container = try ModelContainer(for: HistoryItem.self, configurations: config)
-      try externalizeLegacyPayloads()
+      try HistoryItemContent.externalizeLegacyPayloads(in: container)
       schedulePayloadCollection()
     } catch let error {
       fatalError("Cannot load database: \(error.localizedDescription).")
     }
-  }
-
-  /// Separate short-lived contexts prevent the migration itself from retaining all legacy blobs.
-  private func externalizeLegacyPayloads() throws {
-    try HistoryItemContent.externalizeLegacyPayloads(in: container)
   }
 
   private var garbageCollectionTask: Task<Void, Never>?
