@@ -41,21 +41,23 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
     return url.deletingPathExtension().lastPathComponent
   }
 
-  var hasImage: Bool { item.image != nil }
+  var hasImage: Bool { item.hasImage }
   var hasFileURLs: Bool { !item.fileURLs.isEmpty }
-  var hasPlainText: Bool { item.text != nil }
-  var hasRichText: Bool { item.rtf != nil || item.html != nil }
+  var hasPlainText: Bool { item.containsContent([.string]) }
+  var hasRichText: Bool { item.containsContent([.rtf, .html]) }
 
   var previewImageGenerationTask: Task<(), Error>?
   var thumbnailImageGenerationTask: Task<(), Error>?
   var previewImage: NSImage?
-  private(set) var previewText = SizedString("")
+  // Only a selected preview/editor asks for text. Constructing the history list never reads bodies.
+  var previewText: SizedString {
+    SizedString(item.previewableText, maxParagraphBytes: Self.previewMaxParagraphSize)
+  }
   var thumbnailImage: NSImage?
   var applicationImage: ApplicationImage
 
-  @ObservationIgnored
-  private(set) lazy var imageSize: String? = item.imageData.map {
-    ByteCountFormatter.string(fromByteCount: Int64($0.count), countStyle: .file)
+  var imageSize: String? {
+    item.imageByteCount.map { ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file) }
   }
 
   // 10k characters seems to be more than enough on large displays
@@ -83,8 +85,7 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   // Describe the complete item independently of its potentially truncated visual content.
   var accessibilityLabel: String {
     var parts: [String] = []
-    if hasImage, let image = item.image {
-      let size = image.pixelSize
+    if hasImage, let size = item.imageDimensions {
       parts.append(
         String(
           format: NSLocalizedString("history_item_image_accessibility_label_no_app", comment: ""),
@@ -121,82 +122,67 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
 
     synchronizeItemPin()
     synchronizeItemTitle()
-    synchronizeItemText()
   }
 
   @MainActor
   func ensureThumbnailImage() {
-    guard item.image != nil else {
-      return
-    }
-    guard thumbnailImage == nil else {
-      return
-    }
-    guard thumbnailImageGenerationTask == nil else {
-      return
-    }
+    guard thumbnailImage == nil, thumbnailImageGenerationTask == nil, let url = item.imageURL else { return }
     thumbnailImageGenerationTask = Task { [weak self] in
-      self?.generateThumbnailImage()
+      let decoded = await ImageDecoder.loadThumbnail(
+        at: url, fitting: Self.thumbnailImageSize, scale: NSScreen.forPopup?.backingScaleFactor ?? 1
+      )
+      guard !Task.isCancelled, let self else { return }
+      thumbnailImage = decoded?.makeImage()
+      thumbnailImageGenerationTask = nil
     }
   }
 
   @MainActor
   func ensurePreviewImage() {
-    guard item.image != nil else {
-      return
-    }
-    guard previewImage == nil else {
-      return
-    }
-    guard previewImageGenerationTask == nil else {
-      return
-    }
+    guard previewImage == nil, previewImageGenerationTask == nil, let url = item.imageURL else { return }
     previewImageGenerationTask = Task { [weak self] in
-      self?.generatePreviewImage()
+      let decoded = await ImageDecoder.loadThumbnail(
+        at: url, fitting: Self.previewImageSize, scale: NSScreen.forPopup?.backingScaleFactor ?? 1
+      )
+      guard !Task.isCancelled, let self else { return }
+      previewImage = decoded?.makeImage()
+      previewImageGenerationTask = nil
     }
   }
 
   @MainActor
   func asyncGetPreviewImage() async -> NSImage? {
-    if let image = previewImage {
-      return image
-    }
+    if let image = previewImage { return image }
     ensurePreviewImage()
     _ = await previewImageGenerationTask?.result
     return previewImage
   }
 
   @MainActor
-  func cleanupImages() {
+  func cleanupThumbnail() {
     thumbnailImageGenerationTask?.cancel()
-    previewImageGenerationTask?.cancel()
-    thumbnailImage?.recache()
-    previewImage?.recache()
+    thumbnailImageGenerationTask = nil
     thumbnailImage = nil
+  }
+
+  @MainActor
+  func cleanupPreview() {
+    previewImageGenerationTask?.cancel()
+    previewImageGenerationTask = nil
     previewImage = nil
-    item.clearDecodedImageCache()
   }
 
   @MainActor
-  private func generateThumbnailImage() {
-    guard let image = item.image else {
-      return
-    }
-    thumbnailImage = image.resized(to: HistoryItemDecorator.thumbnailImageSize)
-  }
-
-  @MainActor
-  private func generatePreviewImage() {
-    guard let image = item.image else {
-      return
-    }
-    previewImage = image.resized(to: HistoryItemDecorator.previewImageSize)
+  func cleanupImages() {
+    cleanupThumbnail()
+    cleanupPreview()
   }
 
   @MainActor
   func sizeImages() {
-    generatePreviewImage()
-    generateThumbnailImage()
+    guard let url = item.imageURL else { return }
+    previewImage = ImageDecoder.thumbnail(at: url, fitting: Self.previewImageSize)
+    thumbnailImage = ImageDecoder.thumbnail(at: url, fitting: Self.thumbnailImageSize)
   }
 
   func highlight(_ query: String, _ ranges: [Range<String.Index>]) {
@@ -254,13 +240,4 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
     }
   }
 
-  private func synchronizeItemText() {
-    previewText = withObservationTracking {
-      SizedString(item.previewableText, maxParagraphBytes: Self.previewMaxParagraphSize)
-    } onChange: { [weak self] in
-      DispatchQueue.main.async { [weak self] in
-        self?.synchronizeItemText()
-      }
-    }
-  }
 }

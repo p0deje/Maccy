@@ -1,0 +1,1 @@
+../Maccy/Models/HistoryItemContent.swift

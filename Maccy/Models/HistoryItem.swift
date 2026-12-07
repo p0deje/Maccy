@@ -84,7 +84,12 @@ class HistoryItem {
   @Relationship(deleteRule: .cascade, inverse: \HistoryItemContent.item)
   var contents: [HistoryItemContent] = []
 
-  @Transient private var cachedDecodedImage: NSImage?
+  @Transient private var recognitionTask: Task<Void, Never>?
+
+  func cancelRecognition() {
+    recognitionTask?.cancel()
+    recognitionTask = nil
+  }
 
   init(contents: [HistoryItemContent] = []) {
     self.firstCopiedAt = firstCopiedAt
@@ -98,22 +103,19 @@ class HistoryItem {
         !Self.transientTypes.contains(content.type)
       }
       .allSatisfy { content in
-        contents.contains(where: { $0.type == content.type && $0.value == content.value })
+        contents.contains(where: { $0.type == content.type && $0.fingerprint == content.fingerprint })
       }
   }
 
   @MainActor
   func generateTitle() -> String {
-    let pasteboardImageData = contentData(Self.imageTypes)
-    let universalClipboardImageURL = universalClipboardImage ? fileURLs.first : nil
-    guard pasteboardImageData == nil && universalClipboardImageURL == nil else {
-      Task {
-        if let recognizedText = await Self.recognizeText(
-          imageData: pasteboardImageData,
-          fileURL: universalClipboardImageURL
-        ) {
-          self.title = recognizedText
-        }
+    if let imageURL {
+      cancelRecognition()
+      recognitionTask = Task { [weak self] in
+        let recognizedText = await Self.recognizeText(fileURL: imageURL)
+        guard !Task.isCancelled else { return }
+        if let recognizedText { self?.title = recognizedText }
+        self?.recognitionTask = nil
       }
       return ""
     }
@@ -184,16 +186,29 @@ class HistoryItem {
     return data
   }
 
-  var image: NSImage? {
-    if let img = cachedDecodedImage {
-      return img
-    }
-    guard let data = imageData else {
-      return nil
-    }
+  // Compatibility for callers requesting a full image. The model never retains it.
+  var image: NSImage? { imageURL.flatMap { NSImage(contentsOf: $0) } }
 
-    cachedDecodedImage = NSImage(data: data)
-    return cachedDecodedImage
+  var hasImage: Bool { imageURL != nil }
+
+  var imageURL: URL? {
+    if let content = contents.first(where: { Self.imageTypes.contains(NSPasteboard.PasteboardType($0.type)) }),
+       content.hasValue {
+      return content.payloadURL
+    }
+    return universalClipboardImage ? fileURLs.first : nil
+  }
+
+  var imageDimensions: NSSize? { imageURL.flatMap(ImageDecoder.dimensions) }
+
+  var imageByteCount: Int? {
+    if let content = contents.first(where: { Self.imageTypes.contains(NSPasteboard.PasteboardType($0.type)) }),
+       content.hasValue { return content.payloadSize }
+    return imageURL.flatMap { try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize }
+  }
+
+  func containsContent(_ types: [NSPasteboard.PasteboardType]) -> Bool {
+    contents.contains { types.contains(NSPasteboard.PasteboardType($0.type)) && $0.hasValue }
   }
 
   var rtfData: Data? { contentData([.rtf]) }
@@ -203,11 +218,6 @@ class HistoryItem {
     }
 
     return NSAttributedString(rtf: data, documentAttributes: nil)
-  }
-
-  func clearDecodedImageCache() {
-    cachedDecodedImage?.recache()
-    cachedDecodedImage = nil
   }
 
   var text: String? {
@@ -227,12 +237,12 @@ class HistoryItem {
     return Int(modified)
   }
 
-  var fromMaccy: Bool { contentData([.fromMaccy]) != nil }
-  var universalClipboard: Bool { contentData([.universalClipboard]) != nil }
+  var fromMaccy: Bool { containsContent([.fromMaccy]) }
+  var universalClipboard: Bool { containsContent([.universalClipboard]) }
 
   private var universalClipboardImage: Bool { universalClipboard && fileURLs.first?.pathExtension == "jpeg" }
   private var universalClipboardText: Bool {
-    universalClipboard && contentData([.html, .tiff, .png, .jpeg, .rtf, .string, .heic]) != nil
+    universalClipboard && containsContent([.html, .tiff, .png, .jpeg, .rtf, .string, .heic])
   }
 
   private func contentData(_ types: [NSPasteboard.PasteboardType]) -> Data? {
@@ -256,20 +266,27 @@ class HistoryItem {
 
   /// Runs OCR on a dedicated queue so the blocking Vision call never occupies
   /// a thread of Swift's cooperative pool or the main thread.
-  nonisolated private static func recognizeText(imageData: Data?, fileURL: URL?) async -> String? {
-    await withCheckedContinuation { continuation in
-      textRecognitionQueue.async {
-        continuation.resume(returning: performTextRecognition(imageData: imageData, fileURL: fileURL))
+  nonisolated private static func recognizeText(fileURL: URL) async -> String? {
+    let cancellation = WorkCancellation()
+    return await withTaskCancellationHandler {
+      await withCheckedContinuation { continuation in
+        textRecognitionQueue.async {
+          guard !cancellation.isCancelled else {
+            continuation.resume(returning: nil)
+            return
+          }
+          let result = autoreleasepool { performTextRecognition(fileURL: fileURL) }
+          continuation.resume(returning: cancellation.isCancelled ? nil : result)
+        }
       }
+    } onCancel: {
+      cancellation.cancel()
     }
   }
 
-  nonisolated private static func performTextRecognition(imageData: Data?, fileURL: URL?) -> String? {
-    guard let data = imageData ?? fileURL.flatMap({ try? Data(contentsOf: $0) }) else {
-      return nil
-    }
-
-    let requestHandler = VNImageRequestHandler(data: data)
+  nonisolated private static func performTextRecognition(fileURL: URL) -> String? {
+    // Queue only file references; pending OCR requests cannot retain original clipboard Data.
+    let requestHandler = VNImageRequestHandler(url: fileURL)
     let request = VNRecognizeTextRequest()
     request.recognitionLevel = .accurate
     request.automaticallyDetectsLanguage = true

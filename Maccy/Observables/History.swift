@@ -77,8 +77,11 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   private var filteredPinnedItems: [HistoryItemDecorator] = []
   private var filteredUnpinnedItems: [HistoryItemDecorator] = []
 
+  private struct SessionEntry {
+    weak var item: HistoryItem?
+  }
   @ObservationIgnored
-  private var sessionLog: [Int: HistoryItem] = [:]
+  private var sessionLog: [Int: SessionEntry] = [:]
 
 #if DEBUG
   static let isRunningUnitTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
@@ -151,9 +154,15 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   @MainActor
   func insertIntoStorage(_ item: HistoryItem) throws {
     logger.info("Inserting item with id '\(item.title)'")
+    for content in item.contents {
+      do { try content.externalize() } catch {
+        logger.error("Cannot externalize clipboard payload; preserving inline data: \(String(describing: error))")
+      }
+    }
     Storage.shared.context.insert(item)
     Storage.shared.context.processPendingChanges()
-    try? Storage.shared.context.save()
+    try Storage.shared.context.save()
+    Storage.shared.schedulePayloadCollection()
   }
 
   @discardableResult
@@ -197,7 +206,9 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     // if a duplicate was found as then the size already stayed the same.
     limitHistorySize(to: item.pin == nil ? Defaults[.size] - 1 : Defaults[.size])
 
-    sessionLog[Clipboard.shared.changeCount] = item
+    sessionLog[Clipboard.shared.changeCount] = SessionEntry(item: item)
+    // Session bookkeeping never owns items; stale entries are removed when their history item disappears.
+    sessionLog.removeValues { $0.item == nil }
 
     let itemDecorator: HistoryItemDecorator
     if let pin = item.pin {
@@ -240,7 +251,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       allUnpinnedItems.forEach(cleanup)
       allUnpinnedItems.removeAll()
       filteredUnpinnedItems.removeAll()
-      sessionLog.removeValues { $0.pin == nil }
+      sessionLog.removeValues { $0.item?.pin == nil }
 
       try? Storage.shared.context.transaction {
         try? Storage.shared.context.delete(
@@ -254,6 +265,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       }
       Storage.shared.context.processPendingChanges()
       try? Storage.shared.context.save()
+      Storage.shared.schedulePayloadCollection()
     }
 
     Clipboard.shared.clear()
@@ -290,6 +302,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       }
       Storage.shared.context.processPendingChanges()
       try? Storage.shared.context.save()
+      Storage.shared.schedulePayloadCollection()
     }
 
     Clipboard.shared.clear()
@@ -308,13 +321,14 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       deleteFromStorage(item.item)
       Storage.shared.context.processPendingChanges()
       try? Storage.shared.context.save()
+      Storage.shared.schedulePayloadCollection()
     }
 
     pinManager.remove(item)
     allUnpinnedItems.removeAll { $0 == item }
     filteredPinnedItems.removeAll { $0 == item }
     filteredUnpinnedItems.removeAll { $0 == item }
-    sessionLog.removeValues { $0 == item.item }
+    sessionLog.removeValues { $0.item == item.item }
 
     updateUnpinnedShortcuts()
     Task {
@@ -331,6 +345,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   @MainActor
   private func deleteFromStorage(_ item: HistoryItem) {
+    sessionLog.removeValues { $0.item == nil || $0.item == item }
     deleteContents(of: item)
     Storage.shared.context.delete(item)
   }
@@ -342,6 +357,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   @MainActor
   private func cleanup(_ item: HistoryItemDecorator) {
+    item.item.cancelRecognition()
     item.cleanupImages()
   }
 
@@ -353,7 +369,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
     if modifierFlags.isEmpty {
       AppState.shared.popup.close()
-      Clipboard.shared.copy(item.item, removeFormatting: Defaults[.removeFormattingByDefault])
+      guard Clipboard.shared.copy(item.item, removeFormatting: Defaults[.removeFormattingByDefault]) else { return }
       if Defaults[.pasteByDefault] {
         Clipboard.shared.paste()
       }
@@ -361,14 +377,14 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       switch HistoryItemAction(modifierFlags) {
       case .copy:
         AppState.shared.popup.close()
-        Clipboard.shared.copy(item.item)
+        guard Clipboard.shared.copy(item.item) else { return }
       case .paste:
         AppState.shared.popup.close()
-        Clipboard.shared.copy(item.item)
+        guard Clipboard.shared.copy(item.item) else { return }
         Clipboard.shared.paste()
       case .pasteWithoutFormatting:
         AppState.shared.popup.close()
-        Clipboard.shared.copy(item.item, removeFormatting: true)
+        guard Clipboard.shared.copy(item.item, removeFormatting: true) else { return }
         Clipboard.shared.paste()
       case .unknown:
         return
@@ -394,18 +410,18 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
     if modifierFlags.isEmpty {
       AppState.shared.popup.close()
-      Clipboard.shared.copy(item.item, removeFormatting: Defaults[.removeFormattingByDefault])
+      guard Clipboard.shared.copy(item.item, removeFormatting: Defaults[.removeFormattingByDefault]) else { return }
     } else {
       switch HistoryItemAction(modifierFlags) {
       case .copy:
         AppState.shared.popup.close()
-        Clipboard.shared.copy(item.item)
+        guard Clipboard.shared.copy(item.item) else { return }
       case .paste:
         AppState.shared.popup.close()
-        Clipboard.shared.copy(item.item)
+        guard Clipboard.shared.copy(item.item) else { return }
       case .pasteWithoutFormatting:
         AppState.shared.popup.close()
-        Clipboard.shared.copy(item.item, removeFormatting: true)
+        guard Clipboard.shared.copy(item.item, removeFormatting: true) else { return }
         Clipboard.shared.paste()
       case .unknown:
         return
@@ -442,15 +458,15 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
     Task {
       if stack.modifierFlags.isEmpty {
-        Clipboard.shared.copy(item.item, removeFormatting: Defaults[.removeFormattingByDefault])
+        guard Clipboard.shared.copy(item.item, removeFormatting: Defaults[.removeFormattingByDefault]) else { return }
       } else {
         switch HistoryItemAction(stack.modifierFlags) {
         case .copy:
-          Clipboard.shared.copy(item.item)
+          guard Clipboard.shared.copy(item.item) else { return }
         case .paste:
-          Clipboard.shared.copy(item.item)
+          guard Clipboard.shared.copy(item.item) else { return }
         case .pasteWithoutFormatting:
-          Clipboard.shared.copy(item.item, removeFormatting: true)
+          guard Clipboard.shared.copy(item.item, removeFormatting: true) else { return }
         case .unknown:
           return
         }
@@ -516,7 +532,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   private func isModified(_ item: HistoryItem) -> HistoryItem? {
     if let modified = item.modified, sessionLog.keys.contains(modified) {
-      return sessionLog[modified]
+      return sessionLog[modified]?.item
     }
 
     return nil
@@ -566,7 +582,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   @MainActor
   private func updateTitlesForSpecialSymbols() {
-    for item in items where item.item.imageData == nil {
+    for item in items where !item.item.hasImage {
       updateTitle(item: item, title: item.item.generateTitle())
     }
   }

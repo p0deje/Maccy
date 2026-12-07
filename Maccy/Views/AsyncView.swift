@@ -36,6 +36,7 @@ struct AsyncView<Value, Content: View, Placeholder: View>: View {
       }
     }
     .id(id)
+    .onDisappear { viewState = .loading }
     .task(id: id) {
       do {
         viewState = .loading
