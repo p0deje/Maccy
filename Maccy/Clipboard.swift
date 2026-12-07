@@ -81,30 +81,36 @@ class Clipboard {
     checkForChangesInPasteboard()
   }
 
+  @discardableResult
   @MainActor
-  func copy(_ item: HistoryItem?, removeFormatting: Bool = false) {
-    guard let item else { return }
+  func copy(_ item: HistoryItem?, removeFormatting: Bool = false) -> Bool {
+    guard let item else { return false }
 
-    pasteboard.clearContents()
     var contents = item.contents
 
     if removeFormatting {
       contents = clearFormatting(contents)
     }
 
-    for content in contents {
-      guard content.type != NSPasteboard.PasteboardType.fileURL.rawValue else { continue }
-      pasteboard.setData(content.value, forType: NSPasteboard.PasteboardType(content.type))
+    // Read everything before replacing the system clipboard. A missing payload must not destroy its current contents.
+    let loaded: [(String, Data?)]
+    do {
+      loaded = try contents.map { ($0.type, try $0.readValue()) }
+    } catch {
+      NSLog("Cannot copy clipboard history item: %@", String(describing: error))
+      NSSound.beep()
+      return false
+    }
+    pasteboard.clearContents()
+    for (type, data) in loaded where type != NSPasteboard.PasteboardType.fileURL.rawValue {
+      pasteboard.setData(data, forType: NSPasteboard.PasteboardType(type))
     }
 
-    // Use writeObjects for file URLs so that multiple files that are copied actually work.
-    // Only do this for file URLs because it causes an issue with some other data types (like formatted text)
-    // where the item is pasted more than once.
-    let fileURLItems: [NSPasteboardItem] = contents.compactMap { item in
-      guard item.type == NSPasteboard.PasteboardType.fileURL.rawValue else { return nil }
-      guard let value = item.value else { return nil }
+    // File URLs still use separate pasteboard items to preserve multi-file copy behavior.
+    let fileURLItems: [NSPasteboardItem] = loaded.compactMap { type, data in
+      guard type == NSPasteboard.PasteboardType.fileURL.rawValue, let data else { return nil }
       let pasteItem = NSPasteboardItem()
-      pasteItem.setData(value, forType: NSPasteboard.PasteboardType(item.type))
+      pasteItem.setData(data, forType: NSPasteboard.PasteboardType(type))
       return pasteItem
     }
     pasteboard.writeObjects(fileURLItems)
@@ -117,6 +123,7 @@ class Clipboard {
       Notifier.notify(body: item.title, sound: .knock)
       checkForChangesInPasteboard()
     }
+    return true
   }
 
   // Based on https://github.com/Clipy/Clipy/blob/develop/Clipy/Sources/Services/PasteService.swift.

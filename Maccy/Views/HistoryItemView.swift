@@ -22,6 +22,8 @@ struct HistoryItemView: View {
     }
   }
 
+  @Environment(\.scenePhase) private var scenePhase
+  @Default(.imageMaxHeight) private var imageMaxHeight
   @Default(.showHexColorSwatch) private var showHexColorSwatch
   @Environment(AppState.self) private var appState
 
@@ -60,6 +62,14 @@ struct HistoryItemView: View {
     .accessibilityIdentifier("copy-history-item")
     .buttonAction(performSelect)
     .onAppear {
+      item.ensureThumbnailImage()
+    }
+    .onDisappear { item.cleanupThumbnail() }
+    .onChange(of: scenePhase) { _, phase in
+      if phase == .active { item.ensureThumbnailImage() } else { item.cleanupImages() }
+    }
+    .onChange(of: imageMaxHeight) { _, _ in
+      item.cleanupThumbnail()
       item.ensureThumbnailImage()
     }
     .accessibilityAction(named: Text(item.isPinned ? "history_item_unpin_action" : "history_item_pin_action")) {

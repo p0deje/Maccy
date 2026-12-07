@@ -82,10 +82,10 @@ struct PreviewItemView: View {
         }
       }
 
-      if item.hasImage, let image = item.item.image {
+      if item.hasImage, let dimensions = item.item.imageDimensions {
         HStack(spacing: 3) {
           Text("Dimensions", tableName: "PreviewItemView")
-          Text("\(Int(image.pixelSize.width))×\(Int(image.pixelSize.height))")
+          Text("\(Int(dimensions.width))×\(Int(dimensions.height))")
         }
       }
 
@@ -114,5 +114,6 @@ struct PreviewItemView: View {
       }
     }
     .controlSize(.small)
+    .onDisappear { item.cleanupPreview() }
   }
 }

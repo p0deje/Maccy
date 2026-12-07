@@ -13,24 +13,50 @@ class Storage {
       return ""
     }
 
-    return ByteCountFormatter().string(fromByteCount: size)
+    return ByteCountFormatter().string(fromByteCount: size + PayloadStore.shared.diskSize)
   }
 
-  private let url = URL.applicationSupportDirectory.appending(path: "Maccy/Storage.sqlite")
+  private let url = URL.applicationSupportDirectory.appending(path: "Maccy/Storage-v3.sqlite")
 
   init() {
     var config = ModelConfiguration(url: url)
+    var isPersistent = true
 
     #if DEBUG
     if AppDelegate.isTesting {
       config = ModelConfiguration(isStoredInMemoryOnly: true)
+      isPersistent = false
     }
     #endif
 
     do {
+      let legacyURL = URL.applicationSupportDirectory.appending(path: "Maccy/Storage.sqlite")
+      if isPersistent, !FileManager.default.fileExists(atPath: url.path),
+         FileManager.default.fileExists(atPath: legacyURL.path) {
+        try DatabaseSnapshot.copy(from: legacyURL, to: url)
+      }
       container = try ModelContainer(for: HistoryItem.self, configurations: config)
+      try HistoryItemContent.externalizeLegacyPayloads(in: container)
+      schedulePayloadCollection()
     } catch let error {
       fatalError("Cannot load database: \(error.localizedDescription).")
+    }
+  }
+
+  private var garbageCollectionTask: Task<Void, Never>?
+
+  func schedulePayloadCollection() {
+    garbageCollectionTask?.cancel()
+    garbageCollectionTask = Task { [weak self] in
+      do { try await Task.sleep(for: .seconds(5)) } catch { return }
+      guard let self else { return }
+      do {
+        try context.save()
+        let keys = Set(try context.fetch(FetchDescriptor<HistoryItemContent>()).compactMap(\.payloadKey))
+        try PayloadStore.shared.collectGarbage(keeping: keys)
+      } catch {
+        NSLog("Cannot collect clipboard payloads: %@", String(describing: error))
+      }
     }
   }
 
