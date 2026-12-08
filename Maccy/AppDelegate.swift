@@ -129,6 +129,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     if Defaults[.clearOnQuit] {
       AppState.shared.history.clear()
     }
+    Storage.shared.compactIfNeeded()
   }
 
   private func ensureMigration(key: String, _ action: () -> Void) {
@@ -171,6 +172,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     ensureMigration(key: "2026-09-15-remove-unpersistable-contents") {
       _ = try? Storage.shared.removeUnpersistableContents()
+    }
+
+    ensureMigration(key: "2026-12-08-compact-storage") {
+      Storage.shared.compact()
     }
 
     // The following defaults are not used in Maccy 2.x

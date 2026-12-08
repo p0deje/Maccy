@@ -254,6 +254,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       }
       Storage.shared.context.processPendingChanges()
       try? Storage.shared.context.save()
+      Storage.shared.compact()
     }
 
     Clipboard.shared.clear()
@@ -290,6 +291,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       }
       Storage.shared.context.processPendingChanges()
       try? Storage.shared.context.save()
+      Storage.shared.compact()
     }
 
     Clipboard.shared.clear()
@@ -308,6 +310,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       deleteFromStorage(item.item)
       Storage.shared.context.processPendingChanges()
       try? Storage.shared.context.save()
+      Storage.shared.recordDeletion()
     }
 
     pinManager.remove(item)
@@ -333,6 +336,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   private func deleteFromStorage(_ item: HistoryItem) {
     deleteContents(of: item)
     Storage.shared.context.delete(item)
+    Storage.shared.markNeedsCompaction()
   }
 
   @MainActor
