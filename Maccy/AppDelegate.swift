@@ -21,10 +21,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   // Base accessibility label for the status item; kept separate from the optional
   // dynamic `title` (recent copy text) so VoiceOver always announces something
   // meaningful even when that preference is off or the app is disabled.
-  private func updateStatusItemAccessibilityLabel() {
+  private func updateStatusItemAccessibilityLabel(batchStatus: String?) {
     var accessibilityLabel = NSLocalizedString("status_item_accessibility_label", comment: "")
     if isStatusItemDisabled {
       accessibilityLabel += " — \(NSLocalizedString("status_item_disabled_accessibility_suffix", comment: ""))"
+    }
+    if let batchStatus {
+      accessibilityLabel += ", \(batchStatus)"
     }
     statusItem.button?.setAccessibilityLabel(accessibilityLabel)
   }
@@ -53,6 +56,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     Clipboard.shared.onNewCopy { History.shared.add($0) }
     Clipboard.shared.start()
+    KeyboardShortcuts.onKeyUp(for: .batchCopy) {
+      Clipboard.shared.performBatchAction()
+    }
 
     Task {
       for await _ in Defaults.updates(.clipboardCheckInterval, initial: false) {
@@ -78,30 +84,24 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       }
     }
 
-    synchronizeMenuIconText()
+    synchronizeStatusItem()
     Task {
-      for await value in Defaults.updates(.showRecentCopyInMenuBar) {
-        if value {
-          statusItem.button?.title = AppState.shared.menuIconText
-        } else {
-          statusItem.button?.title = ""
-        }
+      for await _ in Defaults.updates(.showRecentCopyInMenuBar, initial: false) {
+        updateStatusItem()
       }
     }
 
-    updateStatusItemAccessibilityLabel()
-
     Task {
       for await _ in Defaults.updates(.ignoreEvents) {
-        statusItem.button?.appearsDisabled = isStatusItemDisabled
-        updateStatusItemAccessibilityLabel()
+        Clipboard.shared.cancelBatchIfDisabled()
+        updateStatusItem()
       }
     }
 
     Task {
       for await _ in Defaults.updates(.enabledPasteboardTypes) {
-        statusItem.button?.appearsDisabled = isStatusItemDisabled
-        updateStatusItemAccessibilityLabel()
+        Clipboard.shared.cancelBatchIfDisabled()
+        updateStatusItem()
       }
     }
   }
@@ -201,17 +201,30 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     panel.toggle(height: AppState.shared.popup.height, at: .statusItem)
   }
 
-  private func synchronizeMenuIconText() {
-    _ = withObservationTracking {
-      AppState.shared.menuIconText
+  private func synchronizeStatusItem() {
+    withObservationTracking {
+      updateStatusItem()
     } onChange: {
       DispatchQueue.main.async {
-        if Defaults[.showRecentCopyInMenuBar] {
-          self.statusItem.button?.title = AppState.shared.menuIconText
-        }
-        self.synchronizeMenuIconText()
+        self.synchronizeStatusItem()
       }
     }
+  }
+
+  private func updateStatusItem() {
+    let batch = Clipboard.shared.batch
+    let recentCopy = AppState.shared.menuIconText
+    let batchBadge = switch batch.phase {
+    case .idle: ""
+    case .collecting: "● \(batch.count)"
+    case .ready: "▶ \(batch.count)"
+    }
+    let titleParts = [batchBadge, Defaults[.showRecentCopyInMenuBar] ? recentCopy : ""]
+    statusItem.button?.title = titleParts.filter { !$0.isEmpty }.joined(separator: "  ")
+    statusItem.button?.appearsDisabled = isStatusItemDisabled
+    let batchStatus = batch.statusText
+    statusItem.button?.toolTip = batchStatus
+    updateStatusItemAccessibilityLabel(batchStatus: batchStatus)
   }
 
   private func disableUnusedGlobalHotkeys() {

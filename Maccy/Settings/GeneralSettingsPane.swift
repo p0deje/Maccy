@@ -5,6 +5,10 @@ import LaunchAtLogin
 import Settings
 
 struct GeneralSettingsPane: View {
+  private static let batchCopyLabel = LocalizedStringResource(
+    "BatchCopy", defaultValue: "Batch Copy:", table: "GeneralSettings"
+  )
+
   private let notificationsURL = URL(
     string: "x-apple.systempreferences:com.apple.preference.notifications?id=\(Bundle.main.bundleIdentifier ?? "")"
   )
@@ -42,18 +46,41 @@ struct GeneralSettingsPane: View {
             AppState.shared.popup.initEventsMonitor()
           }
         })
+          .shortcutValidation { validateShortcut($0) }
           .help(Text("OpenTooltip", tableName: "GeneralSettings"))
           .accessibilityLabel(Text("Open", tableName: "GeneralSettings"))
       }
 
+      Settings.Section(label: { Text(Self.batchCopyLabel) }) {
+        KeyboardShortcuts.Recorder(for: .batchCopy, onChange: { newShortcut in
+          if newShortcut == nil {
+            Clipboard.shared.batch.cancel()
+          }
+        })
+          .shortcutValidation { validateShortcut($0, against: [.popup, .pin, .delete, .togglePreview]) }
+          .accessibilityLabel(Text(Self.batchCopyLabel))
+
+        Text(LocalizedStringResource(
+          "BatchCopyDescription",
+          defaultValue:
+            "Press once to collect copies, again to finish and copy the first item, then once per item to paste it.",
+          table: "GeneralSettings"
+        ))
+          .foregroundStyle(.secondary)
+          .font(.caption)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+
       Settings.Section(label: { Text("Pin", tableName: "GeneralSettings") }) {
         KeyboardShortcuts.Recorder(for: .pin)
+          .shortcutValidation { validateShortcut($0) }
           .help(Text("PinTooltip", tableName: "GeneralSettings"))
           .accessibilityLabel(Text("Pin", tableName: "GeneralSettings"))
       }
       Settings.Section(label: { Text("Delete", tableName: "GeneralSettings") }
       ) {
         KeyboardShortcuts.Recorder(for: .delete)
+          .shortcutValidation { validateShortcut($0) }
           .help(Text("DeleteTooltip", tableName: "GeneralSettings"))
           .accessibilityLabel(Text("Delete", tableName: "GeneralSettings"))
       }
@@ -62,6 +89,7 @@ struct GeneralSettingsPane: View {
         label: { Text("ShowPreview", tableName: "GeneralSettings") }
       ) {
         KeyboardShortcuts.Recorder(for: .togglePreview)
+          .shortcutValidation { validateShortcut($0) }
           .help(Text("ShowPreviewTooltip", tableName: "GeneralSettings"))
           .accessibilityLabel(Text("ShowPreview", tableName: "GeneralSettings"))
       }
@@ -113,6 +141,19 @@ struct GeneralSettingsPane: View {
         }
       }
     }
+  }
+
+  private func validateShortcut(
+    _ shortcut: KeyboardShortcuts.Shortcut,
+    against names: [KeyboardShortcuts.Name] = [.batchCopy]
+  ) -> KeyboardShortcuts.ValidationResult {
+    guard names.contains(where: { $0.shortcut == shortcut }) else { return .allow }
+    return .disallow(reason: NSLocalizedString(
+      "BatchCopyShortcutConflict",
+      tableName: "GeneralSettings",
+      value: "This shortcut is already assigned in Maccy.",
+      comment: ""
+    ))
   }
 
   private func refreshModifiers(_ sender: Sendable) {

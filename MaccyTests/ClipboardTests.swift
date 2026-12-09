@@ -7,8 +7,9 @@ extension SharedStateTests {
   // swiftlint:disable type_body_length
   @MainActor
   final class ClipboardTests {
-    let clipboard = Clipboard.shared
-    let pasteboard = NSPasteboard.general
+    private let fixture = TestClipboard()
+    var clipboard: Clipboard { fixture.clipboard }
+    var pasteboard: NSPasteboard { fixture.pasteboard }
     let image: NSImage
     let coloredString = NSAttributedString(string: "foo",
                                            attributes: [.foregroundColor: NSColor.red])
@@ -33,7 +34,6 @@ extension SharedStateTests {
       image = try #require(NSImage(named: "NSInfo"))
       Defaults[.ignoreAllAppsExceptListed] = false
       Defaults[.ignoreEvents] = false
-      clipboard.clearHooks()
     }
 
     deinit {

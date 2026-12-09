@@ -75,6 +75,8 @@ struct HistoryListView: View {
     let scrollBottomPadding = bottomSeparatorVisible ? Popup.verticalSeparatorPadding : bottomPadding
 
     VStack(spacing: 0) {
+      BatchCopyStatusView(batch: Clipboard.shared.batch)
+
       if let stack = appState.history.pasteStack,
          !stack.items.isEmpty {
         PasteStackView(stack: stack)
@@ -97,6 +99,9 @@ struct HistoryListView: View {
     }
     .padding(.top, topSeparatorVisible ? topPadding : 0)
     .readHeight(appState, into: \.popup.extraTopHeight)
+    .onChange(of: appState.popup.extraTopHeight) {
+      appState.popup.needsResize = true
+    }
 
     ScrollView {
       ScrollViewReader { proxy in
@@ -162,5 +167,54 @@ struct HistoryListView: View {
     }
     .padding(.bottom, bottomPinsVisible ? bottomPadding : 0)
     .readHeight(appState, into: \.popup.extraBottomHeight)
+  }
+}
+
+private struct BatchCopyStatusView: View {
+  let batch: BatchCopy
+
+  var body: some View {
+    if let statusText = batch.statusText {
+      VStack(alignment: .leading, spacing: 5) {
+        Text(statusText)
+          .font(.callout.weight(.semibold))
+          .accessibilityIdentifier("batch-copy-status")
+
+        if batch.needsPastePermission {
+          Text(LocalizedStringResource(
+            "batch_copy_accessibility_hint",
+            defaultValue: "Enable Accessibility for Maccy to paste with the shortcut, or use Copy Next."
+          ))
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+
+        HStack {
+          if batch.phase == .ready {
+            Button {
+              Clipboard.shared.copyNextBatchItem()
+              AppState.shared.popup.close()
+            } label: {
+              Text(LocalizedStringResource("batch_copy_copy_next", defaultValue: "Copy Next"))
+            }
+            .accessibilityIdentifier("batch-copy-next")
+          }
+
+          Button {
+            batch.cancel()
+          } label: {
+            Text(LocalizedStringResource("batch_copy_cancel", defaultValue: "Cancel Batch"))
+          }
+          .accessibilityIdentifier("batch-copy-cancel")
+        }
+        .controlSize(.small)
+        .excludeFromWindowMovableByBackground()
+      }
+      .fixedSize(horizontal: false, vertical: true)
+      .padding(8)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .background(Color(nsColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: Popup.cornerRadius))
+      .padding(.vertical, Popup.verticalPadding)
+    }
   }
 }

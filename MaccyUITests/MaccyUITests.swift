@@ -2,6 +2,17 @@ import ApplicationServices
 import Carbon
 import XCTest
 
+extension XCUIApplication {
+  // Use the argument domain to assign shortcuts for this launch only.
+  @MainActor
+  func setKeyboardShortcut(_ name: String, keyCode: Int, modifiers: Int) {
+    launchArguments.append(contentsOf: [
+      "-KeyboardShortcuts_\(name)",
+      #""{\"carbonKeyCode\":\#(keyCode),\"carbonModifiers\":\#(modifiers)}""#
+    ])
+  }
+}
+
 // swiftlint:disable file_length
 // swiftlint:disable type_body_length
 @MainActor
@@ -66,10 +77,10 @@ class MaccyUITests: XCTestCase {
     try? "Hello world".write(to: file2, atomically: true, encoding: .utf8)
 
     app.launchArguments.append("enable-testing")
-    setKeyboardShortcut("popup", keyCode: kVK_ANSI_C, modifiers: cmdKey | shiftKey)
-    setKeyboardShortcut("pin", keyCode: kVK_ANSI_P, modifiers: optionKey)
-    setKeyboardShortcut("delete", keyCode: kVK_Delete, modifiers: optionKey)
-    setKeyboardShortcut("togglePreview", keyCode: kVK_Space, modifiers: controlKey)
+    app.setKeyboardShortcut("popup", keyCode: kVK_ANSI_C, modifiers: cmdKey | shiftKey)
+    app.setKeyboardShortcut("pin", keyCode: kVK_ANSI_P, modifiers: optionKey)
+    app.setKeyboardShortcut("delete", keyCode: kVK_Delete, modifiers: optionKey)
+    app.setKeyboardShortcut("togglePreview", keyCode: kVK_Space, modifiers: controlKey)
     app.launch()
 
     copyToClipboard(copy2)
@@ -544,15 +555,6 @@ class MaccyUITests: XCTestCase {
   private func popUpWithHotkey() {
     simulatePopupHotkey()
     waitUntilPoppedUp()
-  }
-
-  // KeyboardShortcuts persists JSON strings in UserDefaults.standard. Passing them
-  // as launch arguments places them in the isolated, higher-priority NSArgumentDomain.
-  private func setKeyboardShortcut(_ name: String, keyCode: Int, modifiers: Int) {
-    app.launchArguments.append(contentsOf: [
-      "-KeyboardShortcuts_\(name)",
-      #""{\"carbonKeyCode\":\#(keyCode),\"carbonModifiers\":\#(modifiers)}""#
-    ])
   }
 
   // Click outside the popup to close it
