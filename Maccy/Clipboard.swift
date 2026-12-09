@@ -3,14 +3,25 @@ import Defaults
 import Sauce
 
 class Clipboard {
-  static let shared = Clipboard()
+  static let shared: Clipboard = {
+    #if DEBUG
+    if AppDelegate.isTesting, let name = ProcessInfo.processInfo.environment["MACCY_TEST_PASTEBOARD"] {
+      return Clipboard(pasteboard: NSPasteboard(name: .init(name)))
+    }
+    #endif
+    return Clipboard()
+  }()
 
   typealias OnNewCopyHook = (HistoryItem) -> Void
 
   private var onNewCopyHooks: [OnNewCopyHook] = []
   var changeCount: Int
 
-  private let pasteboard = NSPasteboard.general
+  private let pasteboard: NSPasteboard
+
+  private(set) lazy var batch = BatchCopy { [weak self] in
+    if let self, timer != nil { restart() }
+  }
 
   private var timer: Timer?
 
@@ -39,7 +50,8 @@ class Clipboard {
 
   private var sourceApp: NSRunningApplication? { NSWorkspace.shared.frontmostApplication }
 
-  init() {
+  init(pasteboard: NSPasteboard = .general) {
+    self.pasteboard = pasteboard
     changeCount = pasteboard.changeCount
   }
 
@@ -47,13 +59,10 @@ class Clipboard {
     onNewCopyHooks.append(hook)
   }
 
-  func clearHooks() {
-    onNewCopyHooks = []
-  }
-
   func start() {
+    let interval = Defaults[.clipboardCheckInterval]
     timer = Timer.scheduledTimer(
-      timeInterval: Defaults[.clipboardCheckInterval],
+      timeInterval: batch.phase == .collecting ? min(interval, 0.1) : interval,
       target: self,
       selector: #selector(checkForChangesInPasteboard),
       userInfo: nil,
@@ -62,8 +71,13 @@ class Clipboard {
   }
 
   func restart() {
-    timer?.invalidate()
+    stop()
     start()
+  }
+
+  func stop() {
+    timer?.invalidate()
+    timer = nil
   }
 
   func isPersistable(_ type: NSPasteboard.PasteboardType) -> Bool {
@@ -85,12 +99,25 @@ class Clipboard {
   func copy(_ item: HistoryItem?, removeFormatting: Bool = false) {
     guard let item else { return }
 
-    pasteboard.clearContents()
-    var contents = item.contents
-
-    if removeFormatting {
-      contents = clearFormatting(contents)
+    write(ClipboardSnapshot(item), removeFormatting: removeFormatting)
+    Task {
+      Notifier.notify(body: item.title, sound: .knock)
+      checkForChangesInPasteboard()
     }
+  }
+
+  func stageBatchItem(_ item: ClipboardSnapshot) -> Bool {
+    write(item, removeFormatting: Defaults[.removeFormattingByDefault])
+    let writtenChangeCount = pasteboard.changeCount
+    guard pasteboard.types?.contains(.fromMaccy) == true else { return false }
+    // Staging is internal. It must neither interrupt the batch nor add a history entry.
+    changeCount = writtenChangeCount
+    return true
+  }
+
+  private func write(_ item: ClipboardSnapshot, removeFormatting: Bool) {
+    pasteboard.clearContents()
+    let contents = item.contents(removingFormatting: removeFormatting)
 
     for content in contents {
       guard content.type != NSPasteboard.PasteboardType.fileURL.rawValue else { continue }
@@ -112,15 +139,11 @@ class Clipboard {
     pasteboard.setString("", forType: .fromMaccy)
     pasteboard.setString(item.application ?? "", forType: .source)
     sync()
-
-    Task {
-      Notifier.notify(body: item.title, sound: .knock)
-      checkForChangesInPasteboard()
-    }
   }
 
   // Based on https://github.com/Clipy/Clipy/blob/develop/Clipy/Sources/Services/PasteService.swift.
-  func paste() {
+  @discardableResult
+  func paste() -> Bool {
     Accessibility.check()
 
     // Add flag that left/right modifier key has been pressed.
@@ -140,15 +163,19 @@ class Clipboard {
     source?.setLocalEventsFilterDuringSuppressionState([.permitLocalMouseEvents, .permitSystemDefinedEvents],
                                                        state: .eventSuppressionStateSuppressionInterval)
 
-    let keyVDown = CGEvent(keyboardEventSource: source, virtualKey: vCode, keyDown: true)
-    let keyVUp = CGEvent(keyboardEventSource: source, virtualKey: vCode, keyDown: false)
-    keyVDown?.flags = cmdFlag
-    keyVUp?.flags = cmdFlag
-    keyVDown?.post(tap: .cgSessionEventTap)
-    keyVUp?.post(tap: .cgSessionEventTap)
+    guard let keyVDown = CGEvent(keyboardEventSource: source, virtualKey: vCode, keyDown: true),
+          let keyVUp = CGEvent(keyboardEventSource: source, virtualKey: vCode, keyDown: false) else {
+      return false
+    }
+    keyVDown.flags = cmdFlag
+    keyVUp.flags = cmdFlag
+    keyVDown.post(tap: .cgSessionEventTap)
+    keyVUp.post(tap: .cgSessionEventTap)
+    return true
   }
 
   func clear() {
+    batch.cancel()
     guard Defaults[.clearSystemClipboard] else {
       return
     }
@@ -165,9 +192,9 @@ class Clipboard {
 
     changeCount = pasteboard.changeCount
 
-    if pasteboard.pasteboardItems?.contains(where: { $0.types.contains(.fromMaccy) }) != true {
-      // External copy occurred. Stop the current paste stack.
-      // Maybe queue it into the paste stack? Configurable behaviour?
+    if batch.phase == .ready { batch.cancel() }
+    let fromMaccy = pasteboard.pasteboardItems?.contains(where: { $0.types.contains(.fromMaccy) }) == true
+    if !fromMaccy {
       AppState.shared.history.interruptPasteStack()
     }
 
@@ -236,6 +263,10 @@ class Clipboard {
     historyItem.application = sourceApp?.bundleIdentifier
     historyItem.title = historyItem.generateTitle()
 
+    if batch.phase == .collecting, !fromMaccy,
+       pasteboard.string(forType: .source) != NSPasteboard.PasteboardType.fromMaccy.rawValue {
+      batch.append(historyItem)
+    }
     onNewCopyHooks.forEach({ $0(historyItem) })
   }
 
@@ -308,24 +339,24 @@ class Clipboard {
     NSApp.activate(ignoringOtherApps: true)
     NSApp.hide(self)
   }
+}
 
-  private func clearFormatting(_ contents: [HistoryItemContent]) -> [HistoryItemContent] {
-    var newContents: [HistoryItemContent] = contents
-    let stringContents = contents.filter { NSPasteboard.PasteboardType($0.type) == .string }
+// History can replace or evict an item while a batch still needs its original contents.
+struct ClipboardSnapshot {
+  fileprivate typealias Content = (type: String, value: Data?)
+  private let contents: [Content]
+  fileprivate let application: String?
 
-    // If there is no string representation of data,
-    // behave like we didn't have to remove formatting.
-    if !stringContents.isEmpty {
-      newContents = stringContents
+  init(_ item: HistoryItem) {
+    contents = item.contents.map { ($0.type, $0.value) }
+    application = item.application
+  }
 
-      // Preserve file URLs.
-      // https://github.com/p0deje/Maccy/issues/962
-      let fileURLContents = contents.filter { NSPasteboard.PasteboardType($0.type) == .fileURL }
-      if !fileURLContents.isEmpty {
-        newContents += fileURLContents
-      }
-    }
-
-    return newContents
+  fileprivate func contents(removingFormatting: Bool) -> [Content] {
+    guard removingFormatting else { return contents }
+    let strings = contents.filter { NSPasteboard.PasteboardType($0.type) == .string }
+    guard !strings.isEmpty else { return contents }
+    // Keep file references alongside plain text (see #962).
+    return strings + contents.filter { NSPasteboard.PasteboardType($0.type) == .fileURL }
   }
 }

@@ -22,6 +22,7 @@ Looking for a Linux version? Try [Laccy](https://github.com/mlkonrad/laccy), a c
 * [Features](#features)
 * [Install](#install)
 * [Usage](#usage)
+  * [Batch Copy](#batch-copy)
 * [Advanced](#advanced)
   * [Ignore Copied Items](#ignore-copied-items)
   * [Ignore Custom Copy Types](#ignore-custom-copy-types)
@@ -68,6 +69,14 @@ brew install maccy
 10. To disable Maccy and ignore new copies, click on the menu icon with <kbd>OPTION (⌥)</kbd> pressed.
 11. To ignore only the next copy, click on the menu icon with <kbd>OPTION (⌥)</kbd> + <kbd>SHIFT (⇧)</kbd> pressed.
 12. To customize the behavior, check "Preferences…" window, or press <kbd>COMMAND (⌘)</kbd> + <kbd>,</kbd>.
+
+### Batch Copy
+
+Assign a shortcut in **Preferences → General → Batch Copy**. Press it once to start collecting, then copy items as usual. The menu bar shows **●** and the number captured. You can still use **⌘V** to paste the current clipboard while collecting. If an app writes several values between clipboard checks, only the last value is available to capture.
+
+Press the shortcut again to finish. Maccy places the first item on the clipboard and shows **▶** and the number remaining. Focus a destination and press the **batch shortcut** once per item. Once the paste appears, you can move to another field and press it again. A new copy ends playback.
+
+Open Maccy to **Cancel Batch** at any time. You can also choose **Copy Next** and paste manually with **⌘V**. This works without Accessibility permission.
 
 ## Advanced
 

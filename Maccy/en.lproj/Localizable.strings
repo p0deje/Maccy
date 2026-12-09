@@ -14,6 +14,11 @@
 "clear_alert_confirm" = "Clear";
 "status_item_accessibility_label" = "Maccy — clipboard history";
 "status_item_disabled_accessibility_suffix" = "paused";
+"batch_copy_collecting_status" = "Batch Copy — collecting (%ld copied)";
+"batch_copy_ready_status" = "Batch Copy — ready to paste (%ld remaining)";
+"batch_copy_cancel" = "Cancel Batch";
+"batch_copy_copy_next" = "Copy Next";
+"batch_copy_accessibility_hint" = "Enable Accessibility for Maccy to paste with the shortcut, or use Copy Next.";
 "search_clear_accessibility_label" = "Clear search";
 "history_item_pin_action" = "Pin";
 "history_item_unpin_action" = "Unpin";
