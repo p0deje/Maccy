@@ -129,6 +129,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     if Defaults[.clearOnQuit] {
       AppState.shared.history.clear()
     }
+    Storage.shared.compactIfNeeded()
   }
 
   private func ensureMigration(key: String, _ action: () -> Void) {
