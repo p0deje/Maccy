@@ -174,10 +174,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       _ = try? Storage.shared.removeUnpersistableContents()
     }
 
-    ensureMigration(key: "2026-12-08-compact-storage") {
-      Storage.shared.compact()
-    }
-
     // The following defaults are not used in Maccy 2.x
     // and should be removed in 3.x.
     // - LaunchAtLogin__hasMigrated

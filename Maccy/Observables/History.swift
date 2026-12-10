@@ -254,7 +254,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       }
       Storage.shared.context.processPendingChanges()
       try? Storage.shared.context.save()
-      Storage.shared.compact()
+      Storage.shared.scheduleCompaction()
     }
 
     Clipboard.shared.clear()
@@ -291,7 +291,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       }
       Storage.shared.context.processPendingChanges()
       try? Storage.shared.context.save()
-      Storage.shared.compact()
+      Storage.shared.scheduleCompaction()
     }
 
     Clipboard.shared.clear()

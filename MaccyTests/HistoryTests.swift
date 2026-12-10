@@ -1,8 +1,9 @@
 // swiftlint:disable file_length
 import AppKit
-import Testing
 import Defaults
+import SQLite3
 import SwiftData
+import Testing
 @testable import Maccy
 
 extension SharedStateTests {
@@ -532,6 +533,93 @@ extension SharedStateTests {
       #expect(storage.compactIfNeeded())
       #expect(!storeFiles(in: tempDir, contain: secret))
       #expect(!storage.compactIfNeeded())
+    }
+
+    @Test("Compaction reports failure and retains needsCompaction when WAL is busy")
+    func compactionRetainsFlagWhenWALIsBusy() throws {
+      let tempDir = try makeTempStoreDirectory(prefix: "maccy-busy")
+      defer { try? FileManager.default.removeItem(at: tempDir) }
+
+      let storeURL = tempDir.appending(path: "Storage.sqlite")
+      let storage = Storage(url: storeURL, isStoredInMemoryOnly: false)
+      let secret = "maccy-busy-wal-1603"
+      let padding = Data(repeating: 0x43, count: 1_024 * 1_024)
+
+      insertItem("live-entry", payload: Data("live-entry".utf8), into: storage.context)
+      var payload = Data("\(secret)-".utf8)
+      payload.append(padding)
+      insertItem("deleted-secret", payload: payload, into: storage.context)
+      try storage.context.save()
+
+      // Hold an open read transaction on a second connection so WAL truncation
+      // hits SQLITE_BUSY while SwiftData's container remains open.
+      var reader: OpaquePointer?
+      #expect(sqlite3_open_v2(storeURL.path, &reader, SQLITE_OPEN_READONLY, nil) == SQLITE_OK)
+      defer {
+        if let reader {
+          _ = sqlite3_exec(reader, "ROLLBACK;", nil, nil, nil)
+          sqlite3_close(reader)
+        }
+      }
+      #expect(sqlite3_exec(reader, "BEGIN;", nil, nil, nil) == SQLITE_OK)
+      var statement: OpaquePointer?
+      #expect(sqlite3_prepare_v2(reader, "SELECT count(*) FROM sqlite_master;", -1, &statement, nil) == SQLITE_OK)
+      #expect(sqlite3_step(statement) == SQLITE_ROW)
+      sqlite3_finalize(statement)
+
+      try deleteItems(where: { $0.title == "deleted-secret" }, from: storage.context)
+      storage.markNeedsCompaction()
+
+      #expect(!storage.compact(busyTimeoutMs: 100))
+      #expect(storage.needsCompaction)
+      #expect(storeFiles(in: tempDir, contain: secret))
+
+      // Releasing the reader allows the retry to truncate the WAL and scrub data.
+      _ = sqlite3_exec(reader, "COMMIT;", nil, nil, nil)
+      sqlite3_close(reader)
+      reader = nil
+
+      #expect(storage.compactIfNeeded(busyTimeoutMs: 1_000))
+      #expect(!storage.needsCompaction)
+      #expect(Storage.freePageCount(at: storeURL) == 0)
+      #expect(!storeFiles(in: tempDir, contain: secret))
+      #expect(!storage.compactIfNeeded(busyTimeoutMs: 1_000))
+    }
+
+    @Test("Scheduled compaction scrubs deleted entries off the main thread")
+    func scheduledCompactionScrubsInBackground() async throws {
+      let tempDir = try makeTempStoreDirectory(prefix: "maccy-bg")
+      defer { try? FileManager.default.removeItem(at: tempDir) }
+
+      let storeURL = tempDir.appending(path: "Storage.sqlite")
+      let storage = Storage(url: storeURL, isStoredInMemoryOnly: false)
+      let secret = "maccy-bg-compact-1603"
+      let padding = Data(repeating: 0x44, count: 1_024 * 1_024)
+
+      insertItem("live-entry", payload: Data("live-entry".utf8), into: storage.context)
+      for index in 0..<5 {
+        var payload = Data("\(secret)-\(index)-".utf8)
+        payload.append(padding)
+        insertItem("evicted-\(index)", payload: payload, into: storage.context)
+      }
+      try storage.context.save()
+
+      try deleteItems(where: { $0.title != "live-entry" }, from: storage.context)
+      storage.scheduleCompaction()
+      await storage.waitForPendingCompaction()
+
+      #expect(!storage.needsCompaction)
+      #expect(Storage.freePageCount(at: storeURL) == 0)
+      #expect(!storeFiles(in: tempDir, contain: secret))
+      #expect(!storage.compactIfNeeded())
+    }
+
+    @Test("Auto-compaction threshold avoids excessive write amplification")
+    func autoCompactionThresholdChecksRatioAndCap() {
+      #expect(!Storage.shouldAutoCompact(freePages: 1_000, totalPages: 1_500))
+      #expect(!Storage.shouldAutoCompact(freePages: 2_500, totalPages: 130_000))
+      #expect(Storage.shouldAutoCompact(freePages: 2_500, totalPages: 3_000))
+      #expect(Storage.shouldAutoCompact(freePages: 16_384, totalPages: 200_000))
     }
 
     private func makeTempStoreDirectory(prefix: String) throws -> URL {
