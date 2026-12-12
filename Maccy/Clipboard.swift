@@ -2,6 +2,19 @@ import AppKit
 import Defaults
 import Sauce
 
+protocol ClipboardPasteboard {
+  var changeCount: Int { get }
+  var types: [NSPasteboard.PasteboardType]? { get }
+  var pasteboardItems: [NSPasteboardItem]? { get }
+
+  @discardableResult func clearContents() -> Int
+  @discardableResult func setString(_ string: String, forType type: NSPasteboard.PasteboardType) -> Bool
+  @discardableResult func setData(_ data: Data?, forType type: NSPasteboard.PasteboardType) -> Bool
+  @discardableResult func writeObjects(_ objects: [NSPasteboardWriting]) -> Bool
+}
+
+extension NSPasteboard: ClipboardPasteboard {}
+
 class Clipboard {
   static let shared = Clipboard()
 
@@ -10,7 +23,12 @@ class Clipboard {
   private var onNewCopyHooks: [OnNewCopyHook] = []
   var changeCount: Int
 
-  private let pasteboard = NSPasteboard.general
+  private let pasteboard: ClipboardPasteboard
+  private let frontmostApplication: () -> NSRunningApplication?
+  private let interruptPasteStack: () -> Void
+  private let notifyCopy: (String) -> Void
+  // clearContents() returns the generation we own, even if another copy wins the race with the next poll.
+  private var ownCopyChangeCount: Int?
 
   private var timer: Timer?
 
@@ -37,9 +55,16 @@ class Clipboard {
   private var enabledTypes: Set<NSPasteboard.PasteboardType> { Defaults[.enabledPasteboardTypes] }
   private var disabledTypes: Set<NSPasteboard.PasteboardType> { supportedTypes.subtracting(enabledTypes) }
 
-  private var sourceApp: NSRunningApplication? { NSWorkspace.shared.frontmostApplication }
-
-  init() {
+  init(
+    pasteboard: ClipboardPasteboard = NSPasteboard.general,
+    frontmostApplication: @escaping () -> NSRunningApplication? = { NSWorkspace.shared.frontmostApplication },
+    interruptPasteStack: @escaping () -> Void = { AppState.shared.history.interruptPasteStack() },
+    notifyCopy: @escaping (String) -> Void = { Notifier.notify(body: $0, sound: .knock) }
+  ) {
+    self.pasteboard = pasteboard
+    self.frontmostApplication = frontmostApplication
+    self.interruptPasteStack = interruptPasteStack
+    self.notifyCopy = notifyCopy
     changeCount = pasteboard.changeCount
   }
 
@@ -85,7 +110,7 @@ class Clipboard {
   func copy(_ item: HistoryItem?, removeFormatting: Bool = false) {
     guard let item else { return }
 
-    pasteboard.clearContents()
+    ownCopyChangeCount = pasteboard.clearContents()
     var contents = item.contents
 
     if removeFormatting {
@@ -114,7 +139,7 @@ class Clipboard {
     sync()
 
     Task {
-      Notifier.notify(body: item.title, sound: .knock)
+      notifyCopy(item.title)
       checkForChangesInPasteboard()
     }
   }
@@ -158,17 +183,16 @@ class Clipboard {
 
   @objc
   @MainActor
-  func checkForChangesInPasteboard() { // swiftlint:disable:this cyclomatic_complexity
-    guard pasteboard.changeCount != changeCount else {
+  func checkForChangesInPasteboard() {
+    let currentChangeCount = pasteboard.changeCount
+    guard currentChangeCount != changeCount else {
       return
     }
 
-    changeCount = pasteboard.changeCount
+    changeCount = currentChangeCount
 
-    if pasteboard.pasteboardItems?.contains(where: { $0.types.contains(.fromMaccy) }) != true {
-      // External copy occurred. Stop the current paste stack.
-      // Maybe queue it into the paste stack? Configurable behaviour?
-      AppState.shared.history.interruptPasteStack()
+    if currentChangeCount != ownCopyChangeCount {
+      interruptPasteStack()
     }
 
     if Defaults[.ignoreEvents] {
@@ -180,15 +204,32 @@ class Clipboard {
       return
     }
 
+    // Check ignored applications before inspecting pasteboard items or types.
+    let sourceAppBundle = frontmostApplication()?.bundleIdentifier
+    if let sourceAppBundle, shouldIgnore(sourceAppBundle) { return }
+
+    let contents = readContents()
+    guard contents.contains(where: { $0.value != nil }) else { return }
+
+    let historyItem = HistoryItem(contents: contents)
+
+    if #unavailable(macOS 15.0) {
+      // On macOS 14 the history item needs to be inserted into storage directly after creating it.
+      try? History.shared.insertIntoStorage(historyItem)
+    }
+
+    historyItem.application = sourceAppBundle
+    historyItem.title = historyItem.generateTitle()
+
+    onNewCopyHooks.forEach({ $0(historyItem) })
+  }
+
+  private func readContents() -> [HistoryItemContent] {
     // Reading types on NSPasteboard gives all the available
     // types - even the ones that are not present on the NSPasteboardItem.
     // See https://github.com/p0deje/Maccy/issues/241.
     if shouldIgnore(Set(pasteboard.types ?? [])) {
-      return
-    }
-
-    if let sourceAppBundle = sourceApp?.bundleIdentifier, shouldIgnore(sourceAppBundle) {
-      return
+      return []
     }
 
     // Some applications (BBEdit, Edge) add 2 items to pasteboard when copying
@@ -222,21 +263,7 @@ class Clipboard {
       }
     })
 
-    guard !contents.isEmpty else {
-      return
-    }
-
-    let historyItem = HistoryItem(contents: contents)
-
-    if #unavailable(macOS 15.0) {
-      // On macOS 14 the history item needs to be inserted into storage directly after creating it.
-      try? History.shared.insertIntoStorage(historyItem)
-    }
-
-    historyItem.application = sourceApp?.bundleIdentifier
-    historyItem.title = historyItem.generateTitle()
-
-    onNewCopyHooks.forEach({ $0(historyItem) })
+    return contents
   }
 
   private func shouldIgnore(_ types: Set<NSPasteboard.PasteboardType>) -> Bool {
@@ -299,7 +326,7 @@ class Clipboard {
   // - Chrome Remote Desktop (https://github.com/p0deje/Maccy/issues/948)
   // - Netbeans (https://github.com/p0deje/Maccy/issues/879)
   private func sync() {
-    guard let app = sourceApp,
+    guard let app = frontmostApplication(),
           app.bundleURL?.lastPathComponent == "Chrome Remote Desktop.app" ||
             app.localizedName?.contains("NetBeans") == true else {
       return
