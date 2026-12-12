@@ -41,7 +41,7 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
     return url.deletingPathExtension().lastPathComponent
   }
 
-  var hasImage: Bool { item.image != nil }
+  var hasImage: Bool { item.hasImage }
   var hasFileURLs: Bool { !item.fileURLs.isEmpty }
   var hasPlainText: Bool { item.text != nil }
   var hasRichText: Bool { item.rtf != nil || item.html != nil }
@@ -49,13 +49,20 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   var previewImageGenerationTask: Task<(), Error>?
   var thumbnailImageGenerationTask: Task<(), Error>?
   var previewImage: NSImage?
-  private(set) var previewText = SizedString("")
+  private var storedPreviewText: SizedString?
+  var previewText: SizedString {
+    if storedPreviewText == nil {
+      synchronizeItemText()
+    }
+
+    return storedPreviewText ?? SizedString("")
+  }
   var thumbnailImage: NSImage?
   var applicationImage: ApplicationImage
 
   @ObservationIgnored
-  private(set) lazy var imageSize: String? = item.imageData.map {
-    ByteCountFormatter.string(fromByteCount: Int64($0.count), countStyle: .file)
+  private(set) lazy var imageSize: String? = item.imageByteCount.map {
+    ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file)
   }
 
   // 10k characters seems to be more than enough on large displays
@@ -83,8 +90,7 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   // Describe the complete item independently of its potentially truncated visual content.
   var accessibilityLabel: String {
     var parts: [String] = []
-    if hasImage, let image = item.image {
-      let size = image.pixelSize
+    if hasImage, let size = item.imagePixelSize {
       parts.append(
         String(
           format: NSLocalizedString("history_item_image_accessibility_label_no_app", comment: ""),
@@ -121,12 +127,11 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
 
     synchronizeItemPin()
     synchronizeItemTitle()
-    synchronizeItemText()
   }
 
   @MainActor
   func ensureThumbnailImage() {
-    guard item.image != nil else {
+    guard item.hasImage else {
       return
     }
     guard thumbnailImage == nil else {
@@ -135,14 +140,43 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
     guard thumbnailImageGenerationTask == nil else {
       return
     }
-    thumbnailImageGenerationTask = Task { [weak self] in
-      self?.generateThumbnailImage()
+    let itemID = item.persistentModelID
+    let container = Storage.shared.container
+    let scale = NSScreen.forPopup?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
+    let maxSize = HistoryItemDecorator.thumbnailImageSize
+    let directCache = item.imageContentHash.flatMap { hash in
+      item.thumbnailLogicalSize.flatMap { logicalSize in
+        HistoryItem.thumbnailOutputSize(logicalSize: logicalSize, maxSize: maxSize).map { outputSize in
+          (key: ThumbnailCache.key(hash: hash, maxSize: maxSize, scale: scale), size: outputSize)
+        }
+      }
+    }
+    thumbnailImageGenerationTask = Task.detached(priority: .userInitiated) { [weak self] in
+      var cached = directCache.flatMap { cache in
+        ThumbnailCache.read(key: cache.key).map { (data: $0, size: cache.size) }
+      }
+      if cached == nil {
+        cached = await Storage.cachedThumbnail(
+          for: itemID,
+          container: container,
+          maxSize: maxSize,
+          scale: scale
+        )
+      }
+      await MainActor.run {
+        guard let self, !Task.isCancelled, self.thumbnailImageGenerationTask != nil else { return }
+        if let cached, let image = NSImage(data: cached.data) {
+          image.size = cached.size
+          self.thumbnailImage = image
+        }
+        self.thumbnailImageGenerationTask = nil
+      }
     }
   }
 
   @MainActor
   func ensurePreviewImage() {
-    guard item.image != nil else {
+    guard item.hasImage else {
       return
     }
     guard previewImage == nil else {
@@ -151,8 +185,22 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
     guard previewImageGenerationTask == nil else {
       return
     }
-    previewImageGenerationTask = Task { [weak self] in
-      self?.generatePreviewImage()
+    let itemID = item.persistentModelID
+    let container = Storage.shared.container
+    let scale = NSScreen.forPopup?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
+    let maxSize = HistoryItemDecorator.previewImageSize
+    previewImageGenerationTask = Task.detached(priority: .userInitiated) { [weak self] in
+      let rendered = await Storage.renderedThumbnail(
+        for: itemID,
+        container: container,
+        maxSize: maxSize,
+        scale: scale
+      )
+      await MainActor.run {
+        guard let self, !Task.isCancelled, self.previewImageGenerationTask != nil else { return }
+        self.previewImage = rendered.map { NSImage(cgImage: $0.image, size: $0.size) }
+        self.previewImageGenerationTask = nil
+      }
     }
   }
 
@@ -174,23 +222,24 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
     previewImage?.recache()
     thumbnailImage = nil
     previewImage = nil
-    item.clearDecodedImageCache()
+    thumbnailImageGenerationTask = nil
+    previewImageGenerationTask = nil
   }
 
   @MainActor
   private func generateThumbnailImage() {
-    guard let image = item.image else {
-      return
-    }
-    thumbnailImage = image.resized(to: HistoryItemDecorator.thumbnailImageSize)
+    thumbnailImage = item.imageThumbnail(
+      to: HistoryItemDecorator.thumbnailImageSize,
+      scale: NSScreen.forPopup?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
+    )
   }
 
   @MainActor
   private func generatePreviewImage() {
-    guard let image = item.image else {
-      return
-    }
-    previewImage = image.resized(to: HistoryItemDecorator.previewImageSize)
+    previewImage = item.imageThumbnail(
+      to: HistoryItemDecorator.previewImageSize,
+      scale: NSScreen.forPopup?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
+    )
   }
 
   @MainActor
@@ -255,7 +304,7 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   }
 
   private func synchronizeItemText() {
-    previewText = withObservationTracking {
+    storedPreviewText = withObservationTracking {
       SizedString(item.previewableText, maxParagraphBytes: Self.previewMaxParagraphSize)
     } onChange: { [weak self] in
       DispatchQueue.main.async { [weak self] in

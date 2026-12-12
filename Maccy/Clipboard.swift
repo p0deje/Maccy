@@ -86,7 +86,18 @@ class Clipboard {
     guard let item else { return }
 
     pasteboard.clearContents()
-    var contents = item.contents
+    var contents: [HistoryItemContentSnapshot]
+    if item.persistentModelID.storeIdentifier == nil || Storage.shared.context.hasChanges {
+      contents = item.contents.map { HistoryItemContentSnapshot(type: $0.type, value: $0.value) }
+    } else {
+      contents = Storage.contentsSnapshot(
+        for: item.persistentModelID,
+        container: Storage.shared.container
+      )
+      if contents.isEmpty {
+        contents = item.contents.map { HistoryItemContentSnapshot(type: $0.type, value: $0.value) }
+      }
+    }
 
     if removeFormatting {
       contents = clearFormatting(contents)
@@ -226,15 +237,44 @@ class Clipboard {
       return
     }
 
-    let historyItem = HistoryItem(contents: contents)
+    let imageInputs = contents.compactMap { content -> (data: Data, hash: String)? in
+      guard StorageType.images.types.contains(NSPasteboard.PasteboardType(content.type)),
+            let data = content.value,
+            !data.isEmpty,
+            let hash = content.valueHash,
+            !hash.isEmpty else {
+        return nil
+      }
+      return (data, hash)
+    }
+    if !imageInputs.isEmpty {
+      let maxSize = NSSize(width: 340, height: Defaults[.imageMaxHeight])
+      let scale = NSScreen.forPopup?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
+      Task.detached(priority: .utility) {
+        for input in imageInputs {
+          autoreleasepool {
+            HistoryItem.cacheThumbnail(
+              data: input.data,
+              fileURL: nil,
+              hash: input.hash,
+              maxSize: maxSize,
+              scale: scale
+            )
+          }
+        }
+      }
+    }
 
+    var historyItem = HistoryItem(contents: contents)
+
+    try? History.shared.ensureLoaded()
     if #unavailable(macOS 15.0) {
       // On macOS 14 the history item needs to be inserted into storage directly after creating it.
-      try? History.shared.insertIntoStorage(historyItem)
+      historyItem = (try? History.shared.insertIntoStorage(historyItem)) ?? historyItem
     }
 
     historyItem.application = sourceApp?.bundleIdentifier
-    historyItem.title = historyItem.generateTitle()
+    historyItem.title = historyItem.generateTitle(recognizeText: false)
 
     onNewCopyHooks.forEach({ $0(historyItem) })
   }
@@ -309,8 +349,8 @@ class Clipboard {
     NSApp.hide(self)
   }
 
-  private func clearFormatting(_ contents: [HistoryItemContent]) -> [HistoryItemContent] {
-    var newContents: [HistoryItemContent] = contents
+  private func clearFormatting(_ contents: [HistoryItemContentSnapshot]) -> [HistoryItemContentSnapshot] {
+    var newContents: [HistoryItemContentSnapshot] = contents
     let stringContents = contents.filter { NSPasteboard.PasteboardType($0.type) == .string }
 
     // If there is no string representation of data,

@@ -44,5 +44,8 @@ struct PasteStackItemView: View {
     ) {
       Text(verbatim: item.title)
     }
+    .onAppear {
+      item.ensureThumbnailImage()
+    }
   }
 }

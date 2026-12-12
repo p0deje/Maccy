@@ -65,7 +65,8 @@ struct HistoryListView: View {
       .padding(.vertical, Popup.verticalSeparatorPadding)
   }
 
-  var body: some View {
+  @ViewBuilder
+  private var activeBody: some View {
     let topPinsVisible = pinTo == .top && pinsVisible
     let bottomPinsVisible = pinTo == .bottom && pinsVisible
     let historyEmpty = unpinnedItems.isEmpty
@@ -116,20 +117,6 @@ struct HistoryListView: View {
             appState.navigator.scrollTarget = nil
           }
         }
-        .onChange(of: scenePhase) {
-          if scenePhase == .active {
-            searchFocused = true
-            appState.navigator.isKeyboardNavigating = true
-            appState.navigator.select(item: appState.history.firstUnpinnedItem ?? appState.history.firstPinnedItem)
-            appState.preview.enableAutoOpen()
-            appState.preview.resetAutoOpenSuppression()
-            appState.preview.startAutoOpen()
-          } else {
-            modifierFlags.flags = []
-            appState.navigator.isKeyboardNavigating = true
-            appState.preview.cancelAutoOpen()
-          }
-        }
         // Calculate the total height inside a scroll view.
         .background {
           GeometryReader { geo in
@@ -162,5 +149,25 @@ struct HistoryListView: View {
     }
     .padding(.bottom, bottomPinsVisible ? bottomPadding : 0)
     .readHeight(appState, into: \.popup.extraBottomHeight)
+  }
+
+  var body: some View {
+    activeBody
+      .onChange(of: scenePhase) {
+        if scenePhase == .active {
+          try? appState.history.ensureLoaded()
+          searchFocused = true
+          appState.navigator.isKeyboardNavigating = true
+          appState.navigator.select(item: appState.history.firstUnpinnedItem ?? appState.history.firstPinnedItem)
+          appState.preview.enableAutoOpen()
+          appState.preview.resetAutoOpenSuppression()
+          appState.preview.startAutoOpen()
+          appState.history.items.forEach { $0.ensureThumbnailImage() }
+        } else {
+          modifierFlags.flags = []
+          appState.navigator.isKeyboardNavigating = true
+          appState.preview.cancelAutoOpen()
+        }
+      }
   }
 }

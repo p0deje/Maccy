@@ -74,6 +74,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   private let pinManager = PinManager()
   private var allPinnedItems: [HistoryItemDecorator] { pinManager.pinnedItems }
   private var allUnpinnedItems: [HistoryItemDecorator] = []
+  private var hasLoaded = false
   private var filteredPinnedItems: [HistoryItemDecorator] = []
   private var filteredUnpinnedItems: [HistoryItemDecorator] = []
 
@@ -97,13 +98,13 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
     Task {
       for await _ in Defaults.updates(.sortBy, initial: false) {
-        try? await load()
+        try? load()
       }
     }
 
     Task {
       for await _ in Defaults.updates(.pinTo, initial: false) {
-        try? await load()
+        try? load()
       }
     }
 
@@ -115,24 +116,56 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
     Task {
       for await _ in Defaults.updates(.imageMaxHeight, initial: false) {
-        for item in items {
-          item.cleanupImages()
-        }
+        cleanupImages()
       }
     }
   }
 
   @MainActor
-  func load() async throws {
+  func ensureLoaded() throws {
+    guard !hasLoaded else { return }
+
+    try load()
+  }
+
+  @MainActor
+  func load() throws {
+    hasLoaded = true
     let descriptor = FetchDescriptor<HistoryItem>()
     let results = try Storage.shared.context.fetch(descriptor)
-    let decorators = sorter.sort(results).map { HistoryItemDecorator($0) }
+    let sortedResults = sorter.sort(results)
+    var retainedResults: [HistoryItem] = []
+    var excessResults: [HistoryItem] = []
+    var unpinnedCount = 0
+    let maxSize = Defaults[.size]
+
+    for item in sortedResults {
+      if item.pin == nil {
+        unpinnedCount += 1
+        guard unpinnedCount <= maxSize else {
+          excessResults.append(item)
+          continue
+        }
+      }
+      retainedResults.append(item)
+    }
+
+    if !excessResults.isEmpty {
+      for item in excessResults {
+        sessionLog.removeValues { $0 == item }
+        deleteFromStorage(item)
+      }
+      Storage.shared.context.processPendingChanges()
+      try? Storage.shared.context.save()
+    }
+
+    ThumbnailCache.sweep(validHashes: Set(retainedResults.compactMap(\.imageContentHash)))
+
+    let decorators = retainedResults.map { HistoryItemDecorator($0) }
     pinManager.load(from: decorators)
     allUnpinnedItems = decorators.filter(\.isUnpinned)
     filteredPinnedItems = allPinnedItems
     filteredUnpinnedItems = allUnpinnedItems
-
-    limitHistorySize(to: Defaults[.size])
 
     updateShortcuts()
     // Ensure that panel size is proper *after* loading all items.
@@ -149,18 +182,70 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   }
 
   @MainActor
-  func insertIntoStorage(_ item: HistoryItem) throws {
+  @discardableResult
+  func insertIntoStorage(_ item: HistoryItem) throws -> HistoryItem {
     logger.info("Inserting item with id '\(item.title)'")
-    Storage.shared.context.insert(item)
-    Storage.shared.context.processPendingChanges()
-    try? Storage.shared.context.save()
+
+    if item.modelContext != nil || item.persistentModelID.storeIdentifier != nil {
+      Storage.shared.context.insert(item)
+      Storage.shared.context.processPendingChanges()
+      try Storage.shared.context.save()
+      return item
+    }
+
+    let contents = item.contents.map { HistoryItemContentSnapshot(type: $0.type, value: $0.value) }
+    let application = item.application
+    let firstCopiedAt = item.firstCopiedAt
+    let lastCopiedAt = item.lastCopiedAt
+    let numberOfCopies = item.numberOfCopies
+    let pin = item.pin
+    let title = item.title
+    var insertedID: PersistentIdentifier?
+    var insertionError: Error?
+
+    autoreleasepool {
+      let context = ModelContext(Storage.shared.container)
+      let insertedItem = HistoryItem(contents: contents.map {
+        HistoryItemContent(type: $0.type, value: $0.value)
+      })
+      insertedItem.application = application
+      insertedItem.firstCopiedAt = firstCopiedAt
+      insertedItem.lastCopiedAt = lastCopiedAt
+      insertedItem.numberOfCopies = numberOfCopies
+      insertedItem.pin = pin
+      insertedItem.title = title
+
+      context.insert(insertedItem)
+      context.processPendingChanges()
+      do {
+        try context.save()
+        insertedID = insertedItem.persistentModelID
+      } catch {
+        insertionError = error
+      }
+    }
+
+    if let insertionError {
+      throw insertionError
+    }
+
+    guard let insertedID,
+          let insertedItem = Storage.shared.context.model(for: insertedID) as? HistoryItem else {
+      throw CocoaError(.fileWriteUnknown)
+    }
+
+    return insertedItem
   }
 
   @discardableResult
   @MainActor
   func add(_ item: HistoryItem) -> HistoryItemDecorator {
+    try? ensureLoaded()
+
+    let imageInput = item.imageDataSource
+    var item = item
     if #available(macOS 15.0, *) {
-      try? History.shared.insertIntoStorage(item)
+      item = (try? History.shared.insertIntoStorage(item)) ?? item
     } else {
       // On macOS 14 the history item needs to be inserted into storage directly after creating it.
       // It was already inserted after creation in Clipboard.swift
@@ -217,6 +302,24 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     } else {
       updateSearchResults()
     }
+    if item.title.isEmpty, let imageInput {
+      Task {
+        if let recognizedText = await HistoryItem.recognizeText(
+          imageData: imageInput.data,
+          fileURL: imageInput.fileURL
+        ) {
+          await MainActor.run {
+            guard !item.isDeleted, item.modelContext != nil, item.title.isEmpty else {
+              return
+            }
+
+            item.title = recognizedText
+            try? Storage.shared.context.save()
+          }
+        }
+      }
+    }
+
     AppState.shared.popup.needsResize = true
     return itemDecorator
   }
@@ -327,6 +430,8 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     deleteContents(of: newItem)
     newItem.contents = existingItem.contents
     existingItem.contents = []
+    newItem.refreshContentMetadata()
+    existingItem.refreshContentMetadata()
   }
 
   @MainActor
@@ -341,6 +446,10 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   }
 
   @MainActor
+  func cleanupImages() {
+    (allPinnedItems + allUnpinnedItems).forEach { $0.cleanupImages() }
+  }
+
   private func cleanup(_ item: HistoryItemDecorator) {
     item.cleanupImages()
   }
@@ -566,7 +675,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   @MainActor
   private func updateTitlesForSpecialSymbols() {
-    for item in items where item.item.imageData == nil {
+    for item in items where !item.item.hasImage {
       updateTitle(item: item, title: item.item.generateTitle())
     }
   }

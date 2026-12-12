@@ -5,6 +5,9 @@ import SwiftUI
 
 class AppDelegate: NSObject, NSApplicationDelegate {
   nonisolated static let isTesting = CommandLine.arguments.contains("enable-testing")
+  nonisolated static let isMetadataMigration = CommandLine.arguments.contains("--migrate-history-item-metadata")
+  nonisolated static let isTextRecognition = CommandLine.arguments.contains("--recognize-image-text")
+  nonisolated static let isThumbnailRendering = CommandLine.arguments.contains("--render-image-thumbnail")
   var panel: FloatingPanel<ContentView>!
 
   @objc
@@ -47,6 +50,17 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       UserDefaults.standard.removePersistentDomain(forName: Defaults.Keys.testingSuiteName)
     }
     #endif
+
+    guard !Self.isMetadataMigration, !Self.isTextRecognition, !Self.isThumbnailRendering else {
+      return
+    }
+
+    if !Self.isTesting {
+      let migrationKey = "2026-12-12-backfill-history-item-metadata"
+      if Defaults[.migrations][migrationKey] != true, runMetadataMigrationHelper() {
+        Defaults[.migrations][migrationKey] = true
+      }
+    }
 
     // Bridge FloatingPanel via AppDelegate.
     AppState.shared.appDelegate = self
@@ -107,8 +121,82 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   func applicationDidFinishLaunching(_ aNotification: Notification) {
+    if Self.isThumbnailRendering {
+      let arguments = CommandLine.arguments
+      guard arguments.count >= 7,
+            let width = Double(arguments[4]),
+            let height = Double(arguments[5]),
+            let scale = Double(arguments[6]) else {
+        exit(1)
+      }
+
+      let inputURL = URL(fileURLWithPath: arguments[2])
+      let outputURL = URL(fileURLWithPath: arguments[3])
+      guard let rendered = HistoryItem.renderedImageThumbnail(
+        data: nil,
+        fileURL: inputURL,
+        maxSize: NSSize(width: width, height: height),
+        scale: scale
+      ), let data = HistoryItem.pngData(rendered.image),
+        (try? data.write(to: outputURL, options: .atomic)) != nil else {
+        exit(1)
+      }
+      exit(0)
+    }
+
+    if Self.isTextRecognition {
+      let arguments = CommandLine.arguments
+      guard arguments.count >= 4 else {
+        exit(1)
+      }
+
+      let inputURL = URL(fileURLWithPath: arguments[2])
+      let outputURL = URL(fileURLWithPath: arguments[3])
+      let text = HistoryItem.performTextRecognition(imageData: nil, fileURL: inputURL) ?? ""
+      if (try? text.write(to: outputURL, atomically: true, encoding: .utf8)) != nil {
+        exit(0)
+      } else {
+        exit(1)
+      }
+    }
+
+    if Self.isMetadataMigration {
+      migrateUserDefaults()
+      Task {
+        if (try? await Storage.shared.backfillContentMetadata()) != nil {
+          exit(0)
+        } else {
+          exit(1)
+        }
+      }
+      return
+    }
+
     migrateUserDefaults()
     disableUnusedGlobalHotkeys()
+    createPanel()
+  }
+
+  private func runMetadataMigrationHelper() -> Bool {
+    guard let executableURL = Bundle.main.executableURL else {
+      return false
+    }
+
+    let process = Process()
+    process.executableURL = executableURL
+    process.arguments = ["--migrate-history-item-metadata"]
+
+    do {
+      try process.run()
+      process.waitUntilExit()
+      return process.terminationReason == .exit && process.terminationStatus == 0
+    } catch {
+      return false
+    }
+  }
+
+  private func createPanel() {
+    guard panel == nil else { return }
 
     panel = FloatingPanel(
       contentRect: NSRect(origin: .zero, size: Defaults[.windowSize]),
@@ -121,6 +209,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+    guard let panel else { return false }
     panel.toggle(height: AppState.shared.popup.height)
     return true
   }
@@ -198,7 +287,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       return
     }
 
-    panel.toggle(height: AppState.shared.popup.height, at: .statusItem)
+    panel?.toggle(height: AppState.shared.popup.height, at: .statusItem)
   }
 
   private func synchronizeMenuIconText() {
