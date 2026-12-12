@@ -254,3 +254,54 @@ extension SharedStateTests {
     }
   }
 }
+
+// Search in unlimited history mode.
+extension SharedStateTests.SearchTests {
+  @Test("Fuzzy search falls back to exact for large unlimited history")
+  func fuzzySearchFallsBackToExactForLargeUnlimitedHistory() {
+    let savedUnlimited = Defaults[.isUnlimitedHistory]
+    defer { Defaults[.isUnlimitedHistory] = savedUnlimited }
+
+    Defaults[.searchMode] = Search.Mode.fuzzy
+    Defaults[.isUnlimitedHistory] = true
+    let items: [Search.Searchable] = [HistoryItemDecorator(Self.historyItemWithTitle("foo bar baz"))]
+
+    // "fbb" matches with fuzzy search but not with exact search.
+    let smallHistorySearch = Search()
+    smallHistorySearch.historyItemCount = { 10 }
+    #expect(!smallHistorySearch.search(string: "fbb", within: items).isEmpty)
+
+    let largeHistorySearch = Search()
+    largeHistorySearch.historyItemCount = { Defaults.Keys.largeHistoryThreshold + 1 }
+    #expect(largeHistorySearch.search(string: "fbb", within: items).isEmpty)
+  }
+
+  @Test("Title filter matches search mode")
+  func titleFilterMatchesSearchMode() throws {
+    let savedUnlimited = Defaults[.isUnlimitedHistory]
+    defer { Defaults[.isUnlimitedHistory] = savedUnlimited }
+    Defaults[.isUnlimitedHistory] = true
+
+    Defaults[.searchMode] = Search.Mode.exact
+    let exact = try #require(Search().titleFilter(for: "BAR"))
+    #expect(exact("foo bar"))
+    #expect(!exact("foo baz"))
+
+    Defaults[.searchMode] = Search.Mode.regexp
+    let regexp = try #require(Search().titleFilter(for: "^foo"))
+    #expect(regexp("foo bar"))
+    #expect(!regexp("bar foo"))
+
+    // Fuzzy search scores every item, so it has no title filter.
+    Defaults[.searchMode] = Search.Mode.fuzzy
+    let smallHistorySearch = Search()
+    smallHistorySearch.historyItemCount = { 10 }
+    let smallHistoryHasFilter = smallHistorySearch.titleFilter(for: "fbb") != nil
+    #expect(!smallHistoryHasFilter)
+
+    let largeHistorySearch = Search()
+    largeHistorySearch.historyItemCount = { Defaults.Keys.largeHistoryThreshold + 1 }
+    let largeHistoryHasFilter = largeHistorySearch.titleFilter(for: "fbb") != nil
+    #expect(largeHistoryHasFilter)
+  }
+}
