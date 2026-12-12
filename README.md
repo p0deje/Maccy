@@ -5,6 +5,8 @@
 
 # [Maccy](https://maccy.app)
 
+English | [简体中文](./README.zh-CN.md)
+
 [![Downloads](https://img.shields.io/github/downloads/p0deje/Maccy/total.svg)](https://github.com/p0deje/Maccy/releases/latest)
 [![Build Status](https://img.shields.io/bitrise/716921b669780314/master?token=3pMiCb5dpFzlO-7jTYtO3Q)](https://app.bitrise.io/app/716921b669780314)
 
@@ -12,6 +14,8 @@ Maccy is a lightweight clipboard manager for macOS. It keeps the history of what
 and lets you quickly navigate, search, and use previous clipboard contents.
 
 Maccy works on macOS Sonoma 14 or higher.
+
+Looking for a Linux version? Try [Laccy](https://github.com/mlkonrad/laccy), a clipboard manager for GNOME, Sway, Hyprland and Niri.
 
 <!-- vim-markdown-toc GFM -->
 
