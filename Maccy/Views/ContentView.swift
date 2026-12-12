@@ -52,8 +52,10 @@ struct ContentView: View {
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
-      .task {
-        try? await appState.history.load()
+      .task(id: scenePhase) {
+        guard scenePhase == .active else { return }
+
+        try? appState.history.ensureLoaded()
       }
     }
     .animation(.easeInOut(duration: 0.2), value: appState.searchVisible)

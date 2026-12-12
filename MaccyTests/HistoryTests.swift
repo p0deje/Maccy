@@ -323,12 +323,27 @@ extension SharedStateTests {
         contents: expectedCount + Defaults[.size]
       )
 
-      try await history.load()
+      try history.load()
       #expect(history.pinnedItems.count == expectedCount)
       #expect(
         Set(history.pinnedItems.filter { $0.item.pin == "" }.map(\.title)) ==
         ["first without shortcut", "second without shortcut"]
       )
+    }
+
+    @Test("Loading trims excess unpinned items")
+    func loadingTrimsExcessUnpinnedItems() async throws {
+      for index in 0..<15 {
+        let item = historyItem("stored \(index)")
+        item.firstCopiedAt = item.firstCopiedAt.addingTimeInterval(TimeInterval(index))
+        item.lastCopiedAt = item.firstCopiedAt
+      }
+      try Storage.shared.context.save()
+
+      try history.load()
+
+      #expect(history.unpinnedItems.count == Defaults[.size])
+      try assertStorageCounts(items: Defaults[.size], contents: Defaults[.size])
     }
 
     @Test("Unpinning updates pin order")
@@ -437,6 +452,30 @@ extension SharedStateTests {
       #expect(try Storage.shared.removeUnpersistableContents() == 1)
       #expect(try Storage.shared.removeUnpersistableContents() == 0)
       #expect(live.item.contents.map(\.type) == [NSPasteboard.PasteboardType.string.rawValue])
+      try assertStorageCounts(items: 1, contents: 1)
+    }
+
+    @Test("Backfilling content metadata preserves values")
+    func backfillingContentMetadataPreservesValues() async throws {
+      let data = try #require("legacy".data(using: .utf8))
+      let item = historyItem("legacy")
+      let originalContent = try #require(item.contents.first)
+      item.storedHasImage = nil
+      item.storedUniversalClipboard = nil
+      item.storedUniversalClipboardImage = nil
+      item.storedContentSignatures = nil
+      originalContent.valueHash = nil
+      try Storage.shared.context.save()
+
+      #expect(try await Storage.shared.backfillContentMetadata() == 1)
+      #expect(try await Storage.shared.backfillContentMetadata() == 0)
+      let migrationContext = ModelContext(Storage.shared.container)
+      let migratedItem = try #require(migrationContext.model(for: item.persistentModelID) as? HistoryItem)
+      #expect(migratedItem.contents.count == 1)
+      #expect(migratedItem.contents[0].persistentModelID == originalContent.persistentModelID)
+      #expect(migratedItem.contents[0].type == NSPasteboard.PasteboardType.string.rawValue)
+      #expect(migratedItem.contents[0].value == data)
+      #expect(migratedItem.storedContentSignatures != nil)
       try assertStorageCounts(items: 1, contents: 1)
     }
 

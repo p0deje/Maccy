@@ -86,7 +86,15 @@ class Clipboard {
     guard let item else { return }
 
     pasteboard.clearContents()
-    var contents = item.contents
+    var contents: [HistoryItemContentSnapshot]
+    if item.persistentModelID.storeIdentifier == nil || Storage.shared.context.hasChanges {
+      contents = item.contents.map { HistoryItemContentSnapshot(type: $0.type, value: $0.value) }
+    } else {
+      contents = Storage.contentsSnapshot(
+        for: item.persistentModelID,
+        container: Storage.shared.container
+      )
+    }
 
     if removeFormatting {
       contents = clearFormatting(contents)
@@ -226,6 +234,34 @@ class Clipboard {
       return
     }
 
+    let imageInputs = contents.compactMap { content -> (data: Data, hash: String)? in
+      guard StorageType.images.types.contains(NSPasteboard.PasteboardType(content.type)),
+            let data = content.value,
+            !data.isEmpty,
+            let hash = content.valueHash,
+            !hash.isEmpty else {
+        return nil
+      }
+      return (data, hash)
+    }
+    if !imageInputs.isEmpty {
+      let maxSize = NSSize(width: 340, height: Defaults[.imageMaxHeight])
+      let scale = NSScreen.forPopup?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
+      Task.detached(priority: .utility) {
+        for input in imageInputs {
+          autoreleasepool {
+            HistoryItem.cacheThumbnail(
+              data: input.data,
+              fileURL: nil,
+              hash: input.hash,
+              maxSize: maxSize,
+              scale: scale
+            )
+          }
+        }
+      }
+    }
+
     let historyItem = HistoryItem(contents: contents)
 
     if #unavailable(macOS 15.0) {
@@ -309,8 +345,8 @@ class Clipboard {
     NSApp.hide(self)
   }
 
-  private func clearFormatting(_ contents: [HistoryItemContent]) -> [HistoryItemContent] {
-    var newContents: [HistoryItemContent] = contents
+  private func clearFormatting(_ contents: [HistoryItemContentSnapshot]) -> [HistoryItemContentSnapshot] {
+    var newContents: [HistoryItemContentSnapshot] = contents
     let stringContents = contents.filter { NSPasteboard.PasteboardType($0.type) == .string }
 
     // If there is no string representation of data,

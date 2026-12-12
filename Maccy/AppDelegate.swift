@@ -5,6 +5,7 @@ import SwiftUI
 
 class AppDelegate: NSObject, NSApplicationDelegate {
   nonisolated static let isTesting = CommandLine.arguments.contains("enable-testing")
+  nonisolated static let isMetadataMigration = CommandLine.arguments.contains("--migrate-history-item-metadata")
   var panel: FloatingPanel<ContentView>!
 
   @objc
@@ -47,6 +48,17 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       UserDefaults.standard.removePersistentDomain(forName: Defaults.Keys.testingSuiteName)
     }
     #endif
+
+    guard !Self.isMetadataMigration else {
+      return
+    }
+
+    if !Self.isTesting {
+      let migrationKey = "2026-12-12-backfill-history-item-metadata"
+      if Defaults[.migrations][migrationKey] != true, runMetadataMigrationHelper() {
+        Defaults[.migrations][migrationKey] = true
+      }
+    }
 
     // Bridge FloatingPanel via AppDelegate.
     AppState.shared.appDelegate = self
@@ -110,6 +122,41 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     migrateUserDefaults()
     disableUnusedGlobalHotkeys()
 
+    if Self.isMetadataMigration {
+      Task {
+        if (try? await Storage.shared.backfillContentMetadata()) != nil {
+          exit(0)
+        } else {
+          exit(1)
+        }
+      }
+      return
+    }
+
+    createPanel()
+  }
+
+  private func runMetadataMigrationHelper() -> Bool {
+    guard let executableURL = Bundle.main.executableURL else {
+      return false
+    }
+
+    let process = Process()
+    process.executableURL = executableURL
+    process.arguments = ["--migrate-history-item-metadata"]
+
+    do {
+      try process.run()
+      process.waitUntilExit()
+      return process.terminationReason == .exit && process.terminationStatus == 0
+    } catch {
+      return false
+    }
+  }
+
+  private func createPanel() {
+    guard panel == nil else { return }
+
     panel = FloatingPanel(
       contentRect: NSRect(origin: .zero, size: Defaults[.windowSize]),
       identifier: Bundle.main.bundleIdentifier ?? "org.p0deje.Maccy",
@@ -121,6 +168,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+    guard let panel else { return false }
     panel.toggle(height: AppState.shared.popup.height)
     return true
   }
@@ -198,7 +246,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       return
     }
 
-    panel.toggle(height: AppState.shared.popup.height, at: .statusItem)
+    panel?.toggle(height: AppState.shared.popup.height, at: .statusItem)
   }
 
   private func synchronizeMenuIconText() {

@@ -65,7 +65,8 @@ struct HistoryListView: View {
       .padding(.vertical, Popup.verticalSeparatorPadding)
   }
 
-  var body: some View {
+  @ViewBuilder
+  private var activeBody: some View {
     let topPinsVisible = pinTo == .top && pinsVisible
     let bottomPinsVisible = pinTo == .bottom && pinsVisible
     let historyEmpty = unpinnedItems.isEmpty
@@ -162,5 +163,13 @@ struct HistoryListView: View {
     }
     .padding(.bottom, bottomPinsVisible ? bottomPadding : 0)
     .readHeight(appState, into: \.popup.extraBottomHeight)
+  }
+
+  var body: some View {
+    if scenePhase == .active {
+      activeBody
+    } else {
+      Color.clear
+    }
   }
 }

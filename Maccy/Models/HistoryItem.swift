@@ -1,8 +1,52 @@
 import AppKit
 import Defaults
+import ImageIO
 import Sauce
 import SwiftData
 import Vision
+
+enum ThumbnailCache {
+  nonisolated static func key(hash: String, maxSize: NSSize, scale: CGFloat) -> String {
+    let scaleString = String(format: "%.2f", scale)
+    return "\(hash)-\(Int(maxSize.width))x\(Int(maxSize.height))-\(scaleString).png"
+  }
+
+  nonisolated static func read(key: String) -> Data? {
+    try? Data(contentsOf: url(for: key))
+  }
+
+  nonisolated static func write(_ data: Data, key: String) {
+    try? FileManager.default.createDirectory(
+      at: directory,
+      withIntermediateDirectories: true
+    )
+    try? data.write(to: url(for: key), options: .atomic)
+  }
+
+  nonisolated static func sweep(validHashes: Set<String>) {
+    guard let files = try? FileManager.default.contentsOfDirectory(
+      at: directory,
+      includingPropertiesForKeys: nil
+    ) else {
+      return
+    }
+
+    for file in files where file.pathExtension == "png" {
+      let hash = file.deletingPathExtension().lastPathComponent.components(separatedBy: "-").first ?? ""
+      if !validHashes.contains(hash) {
+        try? FileManager.default.removeItem(at: file)
+      }
+    }
+  }
+
+  nonisolated private static func url(for key: String) -> URL {
+    directory.appending(path: key)
+  }
+
+  nonisolated private static var directory: URL {
+    URL.cachesDirectory.appending(path: "org.p0deje.Maccy/thumbnails", directoryHint: .isDirectory)
+  }
+}
 
 @Model
 class HistoryItem {
@@ -80,11 +124,19 @@ class HistoryItem {
   var numberOfCopies: Int = 1
   var pin: String?
   var title = ""
+  var storedUniversalClipboard: Bool?
+  var storedUniversalClipboardImage: Bool?
+  var storedHasImage: Bool?
+  var storedContentSignatures: String?
+  var imageWidth: Double?
+  var imageHeight: Double?
+  var imageByteCount: Int?
+  var imageLogicalWidth: Double?
+  var imageLogicalHeight: Double?
+  var imageContentHash: String?
 
   @Relationship(deleteRule: .cascade, inverse: \HistoryItemContent.item)
   var contents: [HistoryItemContent] = []
-
-  @Transient private var cachedDecodedImage: NSImage?
 
   init(contents: [HistoryItemContent] = []) {
     self.firstCopiedAt = firstCopiedAt
@@ -92,13 +144,220 @@ class HistoryItem {
     self.contents = contents
   }
 
+
+  var universalClipboard: Bool {
+    if storedUniversalClipboard == nil {
+      refreshContentMetadata()
+    }
+
+    return storedUniversalClipboard ?? false
+  }
+
+  var universalClipboardImage: Bool {
+    if storedUniversalClipboardImage == nil {
+      refreshContentMetadata()
+    }
+
+    return storedUniversalClipboardImage ?? false
+  }
+
+  var hasImage: Bool {
+    if storedHasImage == nil {
+      refreshContentMetadata()
+    }
+
+    return storedHasImage ?? false
+  }
+
+  private var contentSignatureSet: Set<String> {
+    if storedContentSignatures == nil {
+      refreshContentMetadata()
+    }
+
+    return Self.signatureSet(storedContentSignatures ?? "")
+  }
+
+  private static func signatureSet(_ rawValue: String) -> Set<String> {
+    Set(rawValue.split(separator: "\n").map(String.init))
+  }
+
+  func refreshContentMetadata() {
+    storedUniversalClipboard = contents.contains {
+      NSPasteboard.PasteboardType($0.type) == .universalClipboard
+    }
+
+    storedContentSignatures = contents
+      .filter { !Self.transientTypes.contains($0.type) }
+      .map { content in
+        let hash = content.valueHash ?? content.value.map(HistoryItemContent.hash) ?? ""
+        return "\(content.type)\u{1f}\(hash)"
+      }
+      .sorted()
+      .joined(separator: "\n")
+
+    let hasPasteboardImage = contents.contains {
+      Self.imageTypes.contains(NSPasteboard.PasteboardType($0.type)) && $0.value?.isEmpty == false
+    }
+
+    storedUniversalClipboardImage = false
+    if universalClipboard,
+       let url = fileURLs.first,
+       url.pathExtension == "jpeg",
+       FileManager.default.fileExists(atPath: url.path) {
+      storedUniversalClipboardImage = true
+    }
+
+    storedHasImage = hasPasteboardImage || universalClipboardImage
+
+    imageContentHash = contents.first {
+      Self.imageTypes.contains(NSPasteboard.PasteboardType($0.type)) && $0.value?.isEmpty == false
+    }.map {
+      $0.valueHash ?? $0.value.map(HistoryItemContent.hash) ?? ""
+    }
+
+    if imageContentHash == nil,
+       universalClipboardImage,
+       let url = fileURLs.first,
+       let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]) {
+      let key = "\(url.path)|\(values.fileSize ?? 0)|\(values.contentModificationDate?.timeIntervalSince1970 ?? 0)"
+      imageContentHash = HistoryItemContent.hash(Data(key.utf8))
+    }
+
+    if let input = imageDataSource {
+      if let data = input.data {
+        imageByteCount = data.count
+      } else if let url = input.fileURL,
+                let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize {
+        imageByteCount = size
+      } else {
+        imageByteCount = nil
+      }
+
+      if let dimensions = Self.imageDimensions(data: input.data, fileURL: input.fileURL) {
+        imageWidth = Double(dimensions.pixelSize.width)
+        imageHeight = Double(dimensions.pixelSize.height)
+        imageLogicalWidth = Double(dimensions.logicalSize.width)
+        imageLogicalHeight = Double(dimensions.logicalSize.height)
+      } else {
+        imageWidth = nil
+        imageHeight = nil
+        imageLogicalWidth = nil
+        imageLogicalHeight = nil
+      }
+    } else {
+      imageWidth = nil
+      imageHeight = nil
+      imageLogicalWidth = nil
+      imageLogicalHeight = nil
+      imageByteCount = nil
+      imageContentHash = nil
+    }
+  }
+
+  var thumbnailLogicalSize: NSSize? {
+    guard let imageLogicalWidth, let imageLogicalHeight else {
+      return nil
+    }
+
+    return NSSize(width: imageLogicalWidth, height: imageLogicalHeight)
+  }
+
+  static func thumbnailOutputSize(logicalSize: NSSize, maxSize: NSSize) -> NSSize? {
+    guard logicalSize.width > 0, logicalSize.height > 0 else {
+      return nil
+    }
+
+    let ratio = min(maxSize.width / logicalSize.width, maxSize.height / logicalSize.height, 1)
+    guard ratio.isFinite, ratio > 0 else {
+      return nil
+    }
+
+    return NSSize(width: logicalSize.width * ratio, height: logicalSize.height * ratio)
+  }
+
+  func cacheThumbnail(maxSize: NSSize, scale: CGFloat) {
+    guard hasImage,
+          let hash = imageContentHash,
+          let input = imageDataSource else {
+      return
+    }
+
+    Self.cacheThumbnail(
+      data: input.data,
+      fileURL: input.fileURL,
+      hash: hash,
+      maxSize: maxSize,
+      scale: scale
+    )
+  }
+
+  nonisolated static func cacheThumbnail(
+    data: Data?,
+    fileURL: URL?,
+    hash: String,
+    maxSize: NSSize,
+    scale: CGFloat
+  ) {
+    guard let rendered = renderedImageThumbnail(
+      data: data,
+      fileURL: fileURL,
+      maxSize: maxSize,
+      scale: scale
+    ), let data = pngData(rendered.image) else {
+      return
+    }
+
+    ThumbnailCache.write(
+      data,
+      key: ThumbnailCache.key(
+        hash: hash,
+        maxSize: maxSize,
+        scale: scale
+      )
+    )
+  }
+
+  nonisolated static func pngData(_ image: CGImage) -> Data? {
+    let data = NSMutableData()
+    guard let destination = CGImageDestinationCreateWithData(
+      data,
+      "public.png" as CFString,
+      1,
+      nil
+    ) else {
+      return nil
+    }
+
+    CGImageDestinationAddImage(destination, image, nil)
+    guard CGImageDestinationFinalize(destination) else {
+      return nil
+    }
+
+    return data as Data
+  }
+
   func supersedes(_ item: HistoryItem) -> Bool {
+    if storedContentSignatures != nil, item.storedContentSignatures != nil {
+      return item.contentSignatureSet.isSubset(of: contentSignatureSet)
+    }
+
     return item.contents
       .filter { content in
         !Self.transientTypes.contains(content.type)
       }
       .allSatisfy { content in
-        contents.contains(where: { $0.type == content.type && $0.value == content.value })
+        contents.contains(where: { existingContent in
+          guard existingContent.type == content.type else {
+            return false
+          }
+
+          if let existingHash = existingContent.valueHash,
+             let newHash = content.valueHash {
+            return existingHash == newHash
+          }
+
+          return existingContent.value == content.value
+        })
       }
   }
 
@@ -184,16 +443,86 @@ class HistoryItem {
     return data
   }
 
-  var image: NSImage? {
-    if let img = cachedDecodedImage {
-      return img
+  var imageDataSource: (data: Data?, fileURL: URL?)? {
+    if let data = contentData(Self.imageTypes) {
+      return (data, nil)
     }
-    guard let data = imageData else {
+
+    if universalClipboardImage, let url = fileURLs.first {
+      return (nil, url)
+    }
+
+    return nil
+  }
+
+  var imagePixelSize: NSSize? {
+    if let imageWidth, let imageHeight {
+      return NSSize(width: imageWidth, height: imageHeight)
+    }
+
+    guard let input = imageDataSource,
+          let size = Self.imagePixelSize(data: input.data, fileURL: input.fileURL) else {
       return nil
     }
 
-    cachedDecodedImage = NSImage(data: data)
-    return cachedDecodedImage
+    imageWidth = Double(size.width)
+    imageHeight = Double(size.height)
+    return size
+  }
+
+  nonisolated static func imagePixelSize(data: Data?, fileURL: URL?) -> NSSize? {
+    imageDimensions(data: data, fileURL: fileURL)?.pixelSize
+  }
+
+  func imageThumbnail(to maxSize: NSSize, scale: CGFloat) -> NSImage? {
+    guard let input = imageDataSource,
+          let thumbnail = Self.renderedImageThumbnail(
+            data: input.data,
+            fileURL: input.fileURL,
+            maxSize: maxSize,
+            scale: scale
+          ) else {
+      return nil
+    }
+
+    return NSImage(cgImage: thumbnail.image, size: thumbnail.size)
+  }
+
+  nonisolated static func renderedImageThumbnail(
+    data: Data?,
+    fileURL: URL?,
+    maxSize: NSSize,
+    scale: CGFloat
+  ) -> (image: CGImage, size: NSSize)? {
+    guard let source = createImageSource(data: data, fileURL: fileURL),
+          let dimensions = imageDimensions(source: source),
+          dimensions.logicalSize.width > 0,
+          dimensions.logicalSize.height > 0 else {
+      return nil
+    }
+
+    let logicalSize = dimensions.logicalSize
+    let ratio = min(maxSize.width / logicalSize.width, maxSize.height / logicalSize.height, 1)
+    guard ratio.isFinite, ratio > 0 else {
+      return nil
+    }
+
+    let outputSize = NSSize(width: logicalSize.width * ratio, height: logicalSize.height * ratio)
+    let outputPixelSize = max(outputSize.width, outputSize.height) * max(scale, 1)
+    let sourcePixelSize = max(dimensions.pixelSize.width, dimensions.pixelSize.height)
+    let maxPixelSize = max(1, min(Int(sourcePixelSize), Int(ceil(outputPixelSize))))
+    let options: [CFString: Any] = [
+      kCGImageSourceCreateThumbnailFromImageAlways: true,
+      kCGImageSourceCreateThumbnailWithTransform: true,
+      kCGImageSourceShouldCacheImmediately: true,
+      kCGImageSourceThumbnailMaxPixelSize: maxPixelSize
+    ]
+
+    guard let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+      return nil
+    }
+
+    return (thumbnail, outputSize)
   }
 
   var rtfData: Data? { contentData([.rtf]) }
@@ -203,11 +532,6 @@ class HistoryItem {
     }
 
     return NSAttributedString(rtf: data, documentAttributes: nil)
-  }
-
-  func clearDecodedImageCache() {
-    cachedDecodedImage?.recache()
-    cachedDecodedImage = nil
   }
 
   var text: String? {
@@ -228,11 +552,70 @@ class HistoryItem {
   }
 
   var fromMaccy: Bool { contentData([.fromMaccy]) != nil }
-  var universalClipboard: Bool { contentData([.universalClipboard]) != nil }
 
-  private var universalClipboardImage: Bool { universalClipboard && fileURLs.first?.pathExtension == "jpeg" }
   private var universalClipboardText: Bool {
     universalClipboard && contentData([.html, .tiff, .png, .jpeg, .rtf, .string, .heic]) != nil
+  }
+
+  nonisolated private static func imageDimensions(
+    data: Data?,
+    fileURL: URL?
+  ) -> (pixelSize: NSSize, logicalSize: NSSize)? {
+    guard let source = createImageSource(data: data, fileURL: fileURL) else {
+      return nil
+    }
+
+    return imageDimensions(source: source)
+  }
+
+  nonisolated private static func imageDimensions(
+    source: CGImageSource
+  ) -> (pixelSize: NSSize, logicalSize: NSSize)? {
+    guard let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+          let width = number(properties[kCGImagePropertyPixelWidth]),
+          let height = number(properties[kCGImagePropertyPixelHeight]),
+          width > 0,
+          height > 0 else {
+      return nil
+    }
+
+    let dpiWidth = max(number(properties[kCGImagePropertyDPIWidth]) ?? 72, 1)
+    let dpiHeight = max(number(properties[kCGImagePropertyDPIHeight]) ?? 72, 1)
+    let widthPoints = width * 72 / dpiWidth
+    let heightPoints = height * 72 / dpiHeight
+
+    if let orientation = number(properties[kCGImagePropertyOrientation]),
+       (5...8).contains(UInt32(orientation)) {
+      return (
+        pixelSize: NSSize(width: height, height: width),
+        logicalSize: NSSize(width: heightPoints, height: widthPoints)
+      )
+    }
+
+    return (
+      pixelSize: NSSize(width: width, height: height),
+      logicalSize: NSSize(width: widthPoints, height: heightPoints)
+    )
+  }
+
+  nonisolated private static func number(_ value: Any?) -> CGFloat? {
+    if let number = value as? NSNumber {
+      return CGFloat(truncating: number)
+    }
+
+    return value as? CGFloat
+  }
+
+  nonisolated private static func createImageSource(data: Data?, fileURL: URL?) -> CGImageSource? {
+    if let data {
+      return CGImageSourceCreateWithData(data as CFData, nil)
+    }
+
+    if let fileURL {
+      return CGImageSourceCreateWithURL(fileURL as CFURL, nil)
+    }
+
+    return nil
   }
 
   private func contentData(_ types: [NSPasteboard.PasteboardType]) -> Data? {

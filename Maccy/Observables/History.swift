@@ -74,6 +74,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   private let pinManager = PinManager()
   private var allPinnedItems: [HistoryItemDecorator] { pinManager.pinnedItems }
   private var allUnpinnedItems: [HistoryItemDecorator] = []
+  private var hasLoaded = false
   private var filteredPinnedItems: [HistoryItemDecorator] = []
   private var filteredUnpinnedItems: [HistoryItemDecorator] = []
 
@@ -97,13 +98,13 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
     Task {
       for await _ in Defaults.updates(.sortBy, initial: false) {
-        try? await load()
+        try? load()
       }
     }
 
     Task {
       for await _ in Defaults.updates(.pinTo, initial: false) {
-        try? await load()
+        try? load()
       }
     }
 
@@ -115,24 +116,56 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
     Task {
       for await _ in Defaults.updates(.imageMaxHeight, initial: false) {
-        for item in items {
-          item.cleanupImages()
-        }
+        cleanupImages()
       }
     }
   }
 
   @MainActor
-  func load() async throws {
+  func ensureLoaded() throws {
+    guard !hasLoaded else { return }
+
+    try load()
+  }
+
+  @MainActor
+  func load() throws {
+    hasLoaded = true
     let descriptor = FetchDescriptor<HistoryItem>()
     let results = try Storage.shared.context.fetch(descriptor)
-    let decorators = sorter.sort(results).map { HistoryItemDecorator($0) }
+    let sortedResults = sorter.sort(results)
+    var retainedResults: [HistoryItem] = []
+    var excessResults: [HistoryItem] = []
+    var unpinnedCount = 0
+    let maxSize = Defaults[.size]
+
+    for item in sortedResults {
+      if item.pin == nil {
+        unpinnedCount += 1
+        guard unpinnedCount <= maxSize else {
+          excessResults.append(item)
+          continue
+        }
+      }
+      retainedResults.append(item)
+    }
+
+    if !excessResults.isEmpty {
+      for item in excessResults {
+        sessionLog.removeValues { $0 == item }
+        deleteFromStorage(item)
+      }
+      Storage.shared.context.processPendingChanges()
+      try? Storage.shared.context.save()
+    }
+
+    ThumbnailCache.sweep(validHashes: Set(retainedResults.compactMap(\.imageContentHash)))
+
+    let decorators = retainedResults.map { HistoryItemDecorator($0) }
     pinManager.load(from: decorators)
     allUnpinnedItems = decorators.filter(\.isUnpinned)
     filteredPinnedItems = allPinnedItems
     filteredUnpinnedItems = allUnpinnedItems
-
-    limitHistorySize(to: Defaults[.size])
 
     updateShortcuts()
     // Ensure that panel size is proper *after* loading all items.
@@ -159,6 +192,8 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   @discardableResult
   @MainActor
   func add(_ item: HistoryItem) -> HistoryItemDecorator {
+    try? ensureLoaded()
+
     if #available(macOS 15.0, *) {
       try? History.shared.insertIntoStorage(item)
     } else {
@@ -327,6 +362,8 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     deleteContents(of: newItem)
     newItem.contents = existingItem.contents
     existingItem.contents = []
+    newItem.refreshContentMetadata()
+    existingItem.refreshContentMetadata()
   }
 
   @MainActor
@@ -341,6 +378,10 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   }
 
   @MainActor
+  func cleanupImages() {
+    (allPinnedItems + allUnpinnedItems).forEach { $0.cleanupImages() }
+  }
+
   private func cleanup(_ item: HistoryItemDecorator) {
     item.cleanupImages()
   }
@@ -566,7 +607,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   @MainActor
   private func updateTitlesForSpecialSymbols() {
-    for item in items where item.item.imageData == nil {
+    for item in items where !item.item.hasImage {
       updateTitle(item: item, title: item.item.generateTitle())
     }
   }

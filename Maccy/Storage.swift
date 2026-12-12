@@ -1,4 +1,6 @@
-import AppKit.NSPasteboard
+import AppKit
+import Defaults
+import CoreGraphics
 import Foundation
 import SwiftData
 
@@ -17,6 +19,91 @@ class Storage {
   }
 
   private let url = URL.applicationSupportDirectory.appending(path: "Maccy/Storage.sqlite")
+  nonisolated private static let imageRenderSemaphore = DispatchSemaphore(value: 2)
+
+  nonisolated static func contentsSnapshot(
+    for itemID: PersistentIdentifier,
+    container: ModelContainer
+  ) -> [HistoryItemContentSnapshot] {
+    autoreleasepool {
+      let context = ModelContext(container)
+      guard let item = context.model(for: itemID) as? HistoryItem else {
+        return []
+      }
+
+      return item.contents.map {
+        HistoryItemContentSnapshot(type: $0.type, value: $0.value)
+      }
+    }
+  }
+
+
+  nonisolated static func cachedThumbnail(
+    for itemID: PersistentIdentifier,
+    container: ModelContainer,
+    maxSize: NSSize,
+    scale: CGFloat
+  ) -> (data: Data, size: NSSize)? {
+    imageRenderSemaphore.wait()
+    defer { imageRenderSemaphore.signal() }
+
+    return autoreleasepool {
+      let context = ModelContext(container)
+      guard let item = context.model(for: itemID) as? HistoryItem,
+            let hash = item.imageContentHash,
+            let logicalSize = item.thumbnailLogicalSize,
+            let outputSize = HistoryItem.thumbnailOutputSize(
+              logicalSize: logicalSize,
+              maxSize: maxSize
+            ) else {
+        return nil
+      }
+
+      let key = ThumbnailCache.key(hash: hash, maxSize: maxSize, scale: scale)
+      if let data = ThumbnailCache.read(key: key) {
+        return (data, outputSize)
+      }
+
+      guard let input = item.imageDataSource,
+            let rendered = HistoryItem.renderedImageThumbnail(
+              data: input.data,
+              fileURL: input.fileURL,
+              maxSize: maxSize,
+              scale: scale
+            ),
+            let data = HistoryItem.pngData(rendered.image) else {
+        return nil
+      }
+
+      ThumbnailCache.write(data, key: key)
+      return (data, outputSize)
+    }
+  }
+
+  nonisolated static func renderedThumbnail(
+    for itemID: PersistentIdentifier,
+    container: ModelContainer,
+    maxSize: NSSize,
+    scale: CGFloat
+  ) -> (image: CGImage, size: NSSize)? {
+    imageRenderSemaphore.wait()
+    defer { imageRenderSemaphore.signal() }
+
+    return autoreleasepool {
+      let context = ModelContext(container)
+      guard let item = context.model(for: itemID) as? HistoryItem,
+            let input = item.imageDataSource else {
+        return nil
+      }
+
+      return HistoryItem.renderedImageThumbnail(
+        data: input.data,
+        fileURL: input.fileURL,
+        maxSize: maxSize,
+        scale: scale
+      )
+    }
+  }
 
   init() {
     var config = ModelConfiguration(url: url)
@@ -53,11 +140,53 @@ class Storage {
     return count
   }
 
+  func backfillContentMetadata() async throws -> Int {
+    let container = self.container
+    var migrated = 0
+
+    while true {
+      try Task.checkCancellation()
+
+      let migratedRow = try await Task.detached(priority: .utility) {
+        try autoreleasepool {
+          let context = ModelContext(container)
+          var descriptor = FetchDescriptor<HistoryItem>(
+            predicate: #Predicate { $0.storedContentSignatures == nil }
+          )
+          descriptor.fetchLimit = 1
+
+          guard let item = try context.fetch(descriptor).first else {
+            return false
+          }
+
+          item.refreshContentMetadata()
+          item.cacheThumbnail(
+            maxSize: NSSize(width: 340, height: Defaults[.imageMaxHeight]),
+            scale: NSScreen.main?.backingScaleFactor ?? 2
+          )
+          context.processPendingChanges()
+          try context.save()
+          return true
+        }
+      }.value
+
+      guard migratedRow else {
+        break
+      }
+
+      migrated += 1
+      await Task.yield()
+    }
+
+    return migrated
+  }
+
   func removeUnpersistableContents() throws -> Int {
     let contents = try context.fetch(FetchDescriptor<HistoryItemContent>())
     let unwanted = contents.filter {
       !Clipboard.shared.isPersistable(NSPasteboard.PasteboardType($0.type))
     }
+    let affectedItems = Set(unwanted.compactMap(\.item))
 
     guard !unwanted.isEmpty else {
       return 0
@@ -66,6 +195,9 @@ class Storage {
     unwanted.forEach(context.delete)
     context.processPendingChanges()
     try context.save()
+    affectedItems.forEach { $0.refreshContentMetadata() }
+    context.processPendingChanges()
+    try? context.save()
 
     return unwanted.count
   }

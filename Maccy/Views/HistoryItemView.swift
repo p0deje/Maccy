@@ -24,6 +24,7 @@ struct HistoryItemView: View {
 
   @Default(.showHexColorSwatch) private var showHexColorSwatch
   @Environment(AppState.self) private var appState
+  @Environment(\.scenePhase) private var scenePhase
 
   private var colorSwatchImage: NSImage? {
     guard showHexColorSwatch else { return nil }
@@ -60,6 +61,11 @@ struct HistoryItemView: View {
     .accessibilityIdentifier("copy-history-item")
     .buttonAction(performSelect)
     .onAppear {
+      guard scenePhase == .active else { return }
+      item.ensureThumbnailImage()
+    }
+    .task(id: scenePhase) {
+      guard scenePhase == .active else { return }
       item.ensureThumbnailImage()
     }
     .accessibilityAction(named: Text(item.isPinned ? "history_item_unpin_action" : "history_item_pin_action")) {
