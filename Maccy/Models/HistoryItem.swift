@@ -6,9 +6,16 @@ import SwiftData
 import Vision
 
 enum ThumbnailCache {
+  nonisolated static let cacheMaxSize = NSSize(width: 340, height: 200)
+  nonisolated static let cacheScale: CGFloat = 2
+
   nonisolated static func key(hash: String, maxSize: NSSize, scale: CGFloat) -> String {
     let scaleString = String(format: "%.2f", scale)
     return "\(hash)-\(Int(maxSize.width))x\(Int(maxSize.height))-\(scaleString).png"
+  }
+
+  nonisolated static func masterKey(hash: String) -> String {
+    "\(hash)-master.png"
   }
 
   nonisolated static func read(key: String) -> Data? {
@@ -142,11 +149,14 @@ class HistoryItem {
     self.firstCopiedAt = firstCopiedAt
     self.lastCopiedAt = lastCopiedAt
     self.contents = contents
+    if !contents.isEmpty {
+      refreshContentMetadata()
+    }
   }
 
 
   var universalClipboard: Bool {
-    if storedUniversalClipboard == nil {
+    if storedUniversalClipboard == nil, !contents.isEmpty {
       refreshContentMetadata()
     }
 
@@ -154,7 +164,7 @@ class HistoryItem {
   }
 
   var universalClipboardImage: Bool {
-    if storedUniversalClipboardImage == nil {
+    if storedUniversalClipboardImage == nil, !contents.isEmpty {
       refreshContentMetadata()
     }
 
@@ -162,7 +172,7 @@ class HistoryItem {
   }
 
   var hasImage: Bool {
-    if storedHasImage == nil {
+    if storedHasImage == nil, !contents.isEmpty {
       refreshContentMetadata()
     }
 
@@ -170,7 +180,7 @@ class HistoryItem {
   }
 
   private var contentSignatureSet: Set<String> {
-    if storedContentSignatures == nil {
+    if storedContentSignatures == nil, !contents.isEmpty {
       refreshContentMetadata()
     }
 
@@ -298,23 +308,115 @@ class HistoryItem {
     maxSize: NSSize,
     scale: CGFloat
   ) {
-    guard let rendered = renderedImageThumbnail(
-      data: data,
-      fileURL: fileURL,
-      maxSize: maxSize,
-      scale: scale
-    ), let data = pngData(rendered.image) else {
+    guard let masterData = masterThumbnailData(data: data, fileURL: fileURL, hash: hash),
+          let displayData = renderedImageThumbnail(
+            data: masterData,
+            fileURL: nil,
+            maxSize: maxSize,
+            scale: scale
+          ).flatMap({ pngData($0.image) }) else {
       return
     }
 
     ThumbnailCache.write(
-      data,
-      key: ThumbnailCache.key(
-        hash: hash,
+      displayData,
+      key: ThumbnailCache.key(hash: hash, maxSize: maxSize, scale: scale)
+    )
+  }
+
+  nonisolated static func masterThumbnailData(data: Data?, fileURL: URL?, hash: String) -> Data? {
+    let masterKey = ThumbnailCache.masterKey(hash: hash)
+    if let data = ThumbnailCache.read(key: masterKey) {
+      return data
+    }
+
+    guard let data = renderedImageThumbnailData(
+      data: data,
+      fileURL: fileURL,
+      maxSize: ThumbnailCache.cacheMaxSize,
+      scale: ThumbnailCache.cacheScale
+    ) else {
+      return nil
+    }
+
+    ThumbnailCache.write(data, key: masterKey)
+    return data
+  }
+
+  nonisolated static func renderedImageThumbnailData(
+    data: Data?,
+    fileURL: URL?,
+    maxSize: NSSize,
+    scale: CGFloat
+  ) -> Data? {
+    func renderInProcess() -> Data? {
+      renderedImageThumbnail(
+        data: data,
+        fileURL: fileURL,
         maxSize: maxSize,
         scale: scale
-      )
-    )
+      ).flatMap { pngData($0.image) }
+    }
+
+    if AppDelegate.isTesting || AppDelegate.isMetadataMigration {
+      return renderInProcess()
+    }
+
+    guard let executableURL = Bundle.main.executableURL else {
+      return renderInProcess()
+    }
+
+    var inputURL = fileURL
+    var temporaryInputURL: URL?
+    if inputURL == nil {
+      guard let data else {
+        return nil
+      }
+      let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".image")
+      guard (try? data.write(to: url, options: .atomic)) != nil else {
+        return renderInProcess()
+      }
+      temporaryInputURL = url
+      inputURL = url
+    }
+
+    guard let inputURL else {
+      return nil
+    }
+
+    let outputURL = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".png")
+    let process = Process()
+    process.executableURL = executableURL
+    process.arguments = [
+      "--render-image-thumbnail",
+      inputURL.path,
+      outputURL.path,
+      String(Double(maxSize.width)),
+      String(Double(maxSize.height)),
+      String(Double(scale))
+    ]
+
+    var outputData: Data?
+    do {
+      try process.run()
+      process.waitUntilExit()
+      if process.terminationReason == .exit && process.terminationStatus == 0 {
+        outputData = try? Data(contentsOf: outputURL)
+      }
+    } catch {
+      outputData = nil
+    }
+
+    if let temporaryInputURL {
+      try? FileManager.default.removeItem(at: temporaryInputURL)
+    }
+    try? FileManager.default.removeItem(at: outputURL)
+
+    if let outputData, !outputData.isEmpty {
+      return outputData
+    }
+
+    return renderInProcess()
   }
 
   nonisolated static func pngData(_ image: CGImage) -> Data? {
@@ -362,10 +464,14 @@ class HistoryItem {
   }
 
   @MainActor
-  func generateTitle() -> String {
+  func generateTitle(recognizeText: Bool = true) -> String {
     let pasteboardImageData = contentData(Self.imageTypes)
     let universalClipboardImageURL = universalClipboardImage ? fileURLs.first : nil
     guard pasteboardImageData == nil && universalClipboardImageURL == nil else {
+      guard recognizeText else {
+        return ""
+      }
+
       Task {
         if let recognizedText = await Self.recognizeText(
           imageData: pasteboardImageData,
@@ -465,8 +571,6 @@ class HistoryItem {
       return nil
     }
 
-    imageWidth = Double(size.width)
-    imageHeight = Double(size.height)
     return size
   }
 
@@ -639,20 +743,82 @@ class HistoryItem {
 
   /// Runs OCR on a dedicated queue so the blocking Vision call never occupies
   /// a thread of Swift's cooperative pool or the main thread.
-  nonisolated private static func recognizeText(imageData: Data?, fileURL: URL?) async -> String? {
+  nonisolated static func recognizeText(imageData: Data?, fileURL: URL?) async -> String? {
     await withCheckedContinuation { continuation in
       textRecognitionQueue.async {
-        continuation.resume(returning: performTextRecognition(imageData: imageData, fileURL: fileURL))
+        continuation.resume(returning: performTextRecognitionInHelper(imageData: imageData, fileURL: fileURL))
       }
     }
   }
 
-  nonisolated private static func performTextRecognition(imageData: Data?, fileURL: URL?) -> String? {
+  nonisolated private static func performTextRecognitionInHelper(imageData: Data?, fileURL: URL?) -> String? {
+    if AppDelegate.isTesting {
+      return performTextRecognition(imageData: imageData, fileURL: fileURL)
+    }
+
+    guard let executableURL = Bundle.main.executableURL else {
+      return performTextRecognition(imageData: imageData, fileURL: fileURL)
+    }
+
+    var inputURL = fileURL
+    var temporaryInputURL: URL?
+    if inputURL == nil {
+      guard let imageData else {
+        return nil
+      }
+      let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".image")
+      guard (try? imageData.write(to: url, options: .atomic)) != nil else {
+        return performTextRecognition(imageData: imageData, fileURL: fileURL)
+      }
+      temporaryInputURL = url
+      inputURL = url
+    }
+
+    guard let inputURL else {
+      return nil
+    }
+
+    let outputURL = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".txt")
+    let process = Process()
+    process.executableURL = executableURL
+    process.arguments = ["--recognize-image-text", inputURL.path, outputURL.path]
+
+    var helperResult: String??
+    do {
+      try process.run()
+      process.waitUntilExit()
+      if process.terminationReason == .exit && process.terminationStatus == 0,
+         let text = try? String(contentsOf: outputURL, encoding: .utf8) {
+        helperResult = text
+      }
+    } catch {
+      helperResult = nil
+    }
+
+    if let temporaryInputURL {
+      try? FileManager.default.removeItem(at: temporaryInputURL)
+    }
+    try? FileManager.default.removeItem(at: outputURL)
+
+    if let helperResult {
+      return helperResult
+    }
+
+    return performTextRecognition(imageData: imageData, fileURL: fileURL)
+  }
+
+  nonisolated static func performTextRecognition(imageData: Data?, fileURL: URL?) -> String? {
+    let downsampled = renderedImageThumbnail(
+      data: imageData,
+      fileURL: fileURL,
+      maxSize: NSSize(width: 2048, height: 2048),
+      scale: 1
+    )?.image
     guard let data = imageData ?? fileURL.flatMap({ try? Data(contentsOf: $0) }) else {
       return nil
     }
 
-    let requestHandler = VNImageRequestHandler(data: data)
+    let requestHandler = downsampled.map { VNImageRequestHandler(cgImage: $0) } ?? VNImageRequestHandler(data: data)
     let request = VNRecognizeTextRequest()
     request.recognitionLevel = .accurate
     request.automaticallyDetectsLanguage = true

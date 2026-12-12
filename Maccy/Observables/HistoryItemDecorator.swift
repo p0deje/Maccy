@@ -144,13 +144,25 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
     let container = Storage.shared.container
     let scale = NSScreen.forPopup?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
     let maxSize = HistoryItemDecorator.thumbnailImageSize
+    let directCache = item.imageContentHash.flatMap { hash in
+      item.thumbnailLogicalSize.flatMap { logicalSize in
+        HistoryItem.thumbnailOutputSize(logicalSize: logicalSize, maxSize: maxSize).map { outputSize in
+          (key: ThumbnailCache.key(hash: hash, maxSize: maxSize, scale: scale), size: outputSize)
+        }
+      }
+    }
     thumbnailImageGenerationTask = Task.detached(priority: .userInitiated) { [weak self] in
-      let cached = Storage.cachedThumbnail(
-        for: itemID,
-        container: container,
-        maxSize: maxSize,
-        scale: scale
-      )
+      var cached = directCache.flatMap { cache in
+        ThumbnailCache.read(key: cache.key).map { (data: $0, size: cache.size) }
+      }
+      if cached == nil {
+        cached = await Storage.cachedThumbnail(
+          for: itemID,
+          container: container,
+          maxSize: maxSize,
+          scale: scale
+        )
+      }
       await MainActor.run {
         guard let self, !Task.isCancelled, self.thumbnailImageGenerationTask != nil else { return }
         if let cached, let image = NSImage(data: cached.data) {
@@ -178,7 +190,7 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
     let scale = NSScreen.forPopup?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
     let maxSize = HistoryItemDecorator.previewImageSize
     previewImageGenerationTask = Task.detached(priority: .userInitiated) { [weak self] in
-      let rendered = Storage.renderedThumbnail(
+      let rendered = await Storage.renderedThumbnail(
         for: itemID,
         container: container,
         maxSize: maxSize,

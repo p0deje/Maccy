@@ -182,11 +182,59 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   }
 
   @MainActor
-  func insertIntoStorage(_ item: HistoryItem) throws {
+  @discardableResult
+  func insertIntoStorage(_ item: HistoryItem) throws -> HistoryItem {
     logger.info("Inserting item with id '\(item.title)'")
-    Storage.shared.context.insert(item)
-    Storage.shared.context.processPendingChanges()
-    try? Storage.shared.context.save()
+
+    if item.modelContext != nil || item.persistentModelID.storeIdentifier != nil {
+      Storage.shared.context.insert(item)
+      Storage.shared.context.processPendingChanges()
+      try Storage.shared.context.save()
+      return item
+    }
+
+    let contents = item.contents.map { HistoryItemContentSnapshot(type: $0.type, value: $0.value) }
+    let application = item.application
+    let firstCopiedAt = item.firstCopiedAt
+    let lastCopiedAt = item.lastCopiedAt
+    let numberOfCopies = item.numberOfCopies
+    let pin = item.pin
+    let title = item.title
+    var insertedID: PersistentIdentifier?
+    var insertionError: Error?
+
+    autoreleasepool {
+      let context = ModelContext(Storage.shared.container)
+      let insertedItem = HistoryItem(contents: contents.map {
+        HistoryItemContent(type: $0.type, value: $0.value)
+      })
+      insertedItem.application = application
+      insertedItem.firstCopiedAt = firstCopiedAt
+      insertedItem.lastCopiedAt = lastCopiedAt
+      insertedItem.numberOfCopies = numberOfCopies
+      insertedItem.pin = pin
+      insertedItem.title = title
+
+      context.insert(insertedItem)
+      context.processPendingChanges()
+      do {
+        try context.save()
+        insertedID = insertedItem.persistentModelID
+      } catch {
+        insertionError = error
+      }
+    }
+
+    if let insertionError {
+      throw insertionError
+    }
+
+    guard let insertedID,
+          let insertedItem = Storage.shared.context.model(for: insertedID) as? HistoryItem else {
+      throw CocoaError(.fileWriteUnknown)
+    }
+
+    return insertedItem
   }
 
   @discardableResult
@@ -194,8 +242,10 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   func add(_ item: HistoryItem) -> HistoryItemDecorator {
     try? ensureLoaded()
 
+    let imageInput = item.imageDataSource
+    var item = item
     if #available(macOS 15.0, *) {
-      try? History.shared.insertIntoStorage(item)
+      item = (try? History.shared.insertIntoStorage(item)) ?? item
     } else {
       // On macOS 14 the history item needs to be inserted into storage directly after creating it.
       // It was already inserted after creation in Clipboard.swift
@@ -252,6 +302,24 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     } else {
       updateSearchResults()
     }
+    if item.title.isEmpty, let imageInput {
+      Task {
+        if let recognizedText = await HistoryItem.recognizeText(
+          imageData: imageInput.data,
+          fileURL: imageInput.fileURL
+        ) {
+          await MainActor.run {
+            guard !item.isDeleted, item.modelContext != nil, item.title.isEmpty else {
+              return
+            }
+
+            item.title = recognizedText
+            try? Storage.shared.context.save()
+          }
+        }
+      }
+    }
+
     AppState.shared.popup.needsResize = true
     return itemDecorator
   }

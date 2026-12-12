@@ -6,6 +6,8 @@ import SwiftUI
 class AppDelegate: NSObject, NSApplicationDelegate {
   nonisolated static let isTesting = CommandLine.arguments.contains("enable-testing")
   nonisolated static let isMetadataMigration = CommandLine.arguments.contains("--migrate-history-item-metadata")
+  nonisolated static let isTextRecognition = CommandLine.arguments.contains("--recognize-image-text")
+  nonisolated static let isThumbnailRendering = CommandLine.arguments.contains("--render-image-thumbnail")
   var panel: FloatingPanel<ContentView>!
 
   @objc
@@ -49,7 +51,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
     #endif
 
-    guard !Self.isMetadataMigration else {
+    guard !Self.isMetadataMigration, !Self.isTextRecognition, !Self.isThumbnailRendering else {
       return
     }
 
@@ -119,10 +121,47 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   func applicationDidFinishLaunching(_ aNotification: Notification) {
-    migrateUserDefaults()
-    disableUnusedGlobalHotkeys()
+    if Self.isThumbnailRendering {
+      let arguments = CommandLine.arguments
+      guard arguments.count >= 7,
+            let width = Double(arguments[4]),
+            let height = Double(arguments[5]),
+            let scale = Double(arguments[6]) else {
+        exit(1)
+      }
+
+      let inputURL = URL(fileURLWithPath: arguments[2])
+      let outputURL = URL(fileURLWithPath: arguments[3])
+      guard let rendered = HistoryItem.renderedImageThumbnail(
+        data: nil,
+        fileURL: inputURL,
+        maxSize: NSSize(width: width, height: height),
+        scale: scale
+      ), let data = HistoryItem.pngData(rendered.image),
+        (try? data.write(to: outputURL, options: .atomic)) != nil else {
+        exit(1)
+      }
+      exit(0)
+    }
+
+    if Self.isTextRecognition {
+      let arguments = CommandLine.arguments
+      guard arguments.count >= 4 else {
+        exit(1)
+      }
+
+      let inputURL = URL(fileURLWithPath: arguments[2])
+      let outputURL = URL(fileURLWithPath: arguments[3])
+      let text = HistoryItem.performTextRecognition(imageData: nil, fileURL: inputURL) ?? ""
+      if (try? text.write(to: outputURL, atomically: true, encoding: .utf8)) != nil {
+        exit(0)
+      } else {
+        exit(1)
+      }
+    }
 
     if Self.isMetadataMigration {
+      migrateUserDefaults()
       Task {
         if (try? await Storage.shared.backfillContentMetadata()) != nil {
           exit(0)
@@ -133,6 +172,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       return
     }
 
+    migrateUserDefaults()
+    disableUnusedGlobalHotkeys()
     createPanel()
   }
 

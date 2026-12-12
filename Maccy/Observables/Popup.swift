@@ -86,6 +86,8 @@ class Popup {
     KeyboardShortcuts.enable(.popup)
 
     AppState.shared.history.cleanupImages()
+
+
   }
 
   func close() {

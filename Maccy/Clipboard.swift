@@ -94,6 +94,9 @@ class Clipboard {
         for: item.persistentModelID,
         container: Storage.shared.container
       )
+      if contents.isEmpty {
+        contents = item.contents.map { HistoryItemContentSnapshot(type: $0.type, value: $0.value) }
+      }
     }
 
     if removeFormatting {
@@ -262,15 +265,16 @@ class Clipboard {
       }
     }
 
-    let historyItem = HistoryItem(contents: contents)
+    var historyItem = HistoryItem(contents: contents)
 
+    try? History.shared.ensureLoaded()
     if #unavailable(macOS 15.0) {
       // On macOS 14 the history item needs to be inserted into storage directly after creating it.
-      try? History.shared.insertIntoStorage(historyItem)
+      historyItem = (try? History.shared.insertIntoStorage(historyItem)) ?? historyItem
     }
 
     historyItem.application = sourceApp?.bundleIdentifier
-    historyItem.title = historyItem.generateTitle()
+    historyItem.title = historyItem.generateTitle(recognizeText: false)
 
     onNewCopyHooks.forEach({ $0(historyItem) })
   }

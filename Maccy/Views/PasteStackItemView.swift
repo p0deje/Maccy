@@ -22,7 +22,6 @@ struct PasteStackItemView: View {
   var isSelected: Bool
 
   @Default(.showHexColorSwatch) private var showHexColorSwatch
-  @Environment(\.scenePhase) private var scenePhase
 
   private var colorSwatchImage: NSImage? {
     guard showHexColorSwatch else { return nil }
@@ -46,11 +45,6 @@ struct PasteStackItemView: View {
       Text(verbatim: item.title)
     }
     .onAppear {
-      guard scenePhase == .active else { return }
-      item.ensureThumbnailImage()
-    }
-    .task(id: scenePhase) {
-      guard scenePhase == .active else { return }
       item.ensureThumbnailImage()
     }
   }
