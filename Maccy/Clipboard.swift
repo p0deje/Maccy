@@ -11,6 +11,7 @@ class Clipboard {
   var changeCount: Int
 
   private let pasteboard = NSPasteboard.general
+  private lazy var writer = ClipboardWriter(pasteboard: pasteboard)
 
   private var timer: Timer?
 
@@ -85,42 +86,26 @@ class Clipboard {
   func copy(_ item: HistoryItem?, removeFormatting: Bool = false) {
     guard let item else { return }
 
-    pasteboard.clearContents()
-    var contents = item.contents
+    writer.write(item, removeFormatting: removeFormatting) { [self] in
+      sync()
 
-    if removeFormatting {
-      contents = clearFormatting(contents)
+      Task {
+        Notifier.notify(body: item.title, sound: .knock)
+        checkForChangesInPasteboard()
+      }
     }
+  }
 
-    for content in contents {
-      guard content.type != NSPasteboard.PasteboardType.fileURL.rawValue else { continue }
-      pasteboard.setData(content.value, forType: NSPasteboard.PasteboardType(content.type))
-    }
-
-    // Use writeObjects for file URLs so that multiple files that are copied actually work.
-    // Only do this for file URLs because it causes an issue with some other data types (like formatted text)
-    // where the item is pasted more than once.
-    let fileURLItems: [NSPasteboardItem] = contents.compactMap { item in
-      guard item.type == NSPasteboard.PasteboardType.fileURL.rawValue else { return nil }
-      guard let value = item.value else { return nil }
-      let pasteItem = NSPasteboardItem()
-      pasteItem.setData(value, forType: NSPasteboard.PasteboardType(item.type))
-      return pasteItem
-    }
-    pasteboard.writeObjects(fileURLItems)
-
-    pasteboard.setString("", forType: .fromMaccy)
-    pasteboard.setString(item.application ?? "", forType: .source)
-    sync()
-
-    Task {
-      Notifier.notify(body: item.title, sound: .knock)
-      checkForChangesInPasteboard()
+  func paste() {
+    let target = sourceApp
+    writer.afterWrite {
+      guard self.sourceApp == target else { return }
+      self.performPaste()
     }
   }
 
   // Based on https://github.com/Clipy/Clipy/blob/develop/Clipy/Sources/Services/PasteService.swift.
-  func paste() {
+  private func performPaste() {
     Accessibility.check()
 
     // Add flag that left/right modifier key has been pressed.
@@ -159,11 +144,12 @@ class Clipboard {
   @objc
   @MainActor
   func checkForChangesInPasteboard() { // swiftlint:disable:this cyclomatic_complexity
-    guard pasteboard.changeCount != changeCount else {
+    let currentChangeCount = pasteboard.changeCount
+    guard currentChangeCount != changeCount, !writer.isWriting(currentChangeCount) else {
       return
     }
 
-    changeCount = pasteboard.changeCount
+    changeCount = currentChangeCount
 
     if pasteboard.pasteboardItems?.contains(where: { $0.types.contains(.fromMaccy) }) != true {
       // External copy occurred. Stop the current paste stack.
@@ -307,25 +293,5 @@ class Clipboard {
 
     NSApp.activate(ignoringOtherApps: true)
     NSApp.hide(self)
-  }
-
-  private func clearFormatting(_ contents: [HistoryItemContent]) -> [HistoryItemContent] {
-    var newContents: [HistoryItemContent] = contents
-    let stringContents = contents.filter { NSPasteboard.PasteboardType($0.type) == .string }
-
-    // If there is no string representation of data,
-    // behave like we didn't have to remove formatting.
-    if !stringContents.isEmpty {
-      newContents = stringContents
-
-      // Preserve file URLs.
-      // https://github.com/p0deje/Maccy/issues/962
-      let fileURLContents = contents.filter { NSPasteboard.PasteboardType($0.type) == .fileURL }
-      if !fileURLContents.isEmpty {
-        newContents += fileURLContents
-      }
-    }
-
-    return newContents
   }
 }
