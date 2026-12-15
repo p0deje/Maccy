@@ -11,11 +11,32 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   private lazy var statusItem: NSStatusItem = {
     let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     statusItem.behavior = .removalAllowed
-    statusItem.button?.action = #selector(performStatusItemClick)
+    statusItem.button?.action = #selector(performStatusItemClick(_:))
     statusItem.button?.image = Defaults[.menuIcon].image
     statusItem.button?.imagePosition = .imageLeft
     statusItem.button?.target = self
+    statusItem.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
     return statusItem
+  }()
+
+  private lazy var statusItemMenu: NSMenu = {
+    let menu = NSMenu()
+    let actions = [
+      ("preferences", #selector(openPreferencesFromStatusItem)),
+      ("about", #selector(openAboutFromStatusItem))
+    ]
+    for (title, action) in actions {
+      let item = menu.addItem(withTitle: NSLocalizedString(title, comment: ""), action: action, keyEquivalent: "")
+      item.target = self
+    }
+    menu.addItem(.separator())
+    let quit = menu.addItem(
+      withTitle: NSLocalizedString("quit", comment: ""),
+      action: #selector(quitFromStatusItem),
+      keyEquivalent: ""
+    )
+    quit.target = self
+    return menu
   }()
 
   // Base accessibility label for the status item; kept separate from the optional
@@ -183,10 +204,21 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   @objc
-  private func performStatusItemClick() {
-    let modifierFlags = (NSApp.currentEvent?.modifierFlags ?? [])
+  private func performStatusItemClick(_ sender: NSStatusBarButton) {
+    let event = NSApp.currentEvent
+    let modifierFlags = (event?.modifierFlags ?? [])
       .union(NSEvent.modifierFlags)
       .intersection(.deviceIndependentFlagsMask)
+
+    if event?.type == .rightMouseUp || (event?.type == .leftMouseUp && modifierFlags.contains(.control)) {
+      if panel.isPresented {
+        panel.close()
+      }
+      let bounds = sender.bounds
+      let bottomEdge = sender.isFlipped ? bounds.maxY : bounds.minY
+      statusItemMenu.popUp(positioning: nil, at: NSPoint(x: bounds.minX, y: bottomEdge), in: sender)
+      return
+    }
 
     if modifierFlags.contains(.option) {
       Defaults[.ignoreEvents].toggle()
@@ -199,6 +231,21 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     panel.toggle(height: AppState.shared.popup.height, at: .statusItem)
+  }
+
+  @objc
+  private func openPreferencesFromStatusItem() {
+    AppState.shared.openPreferences()
+  }
+
+  @objc
+  private func openAboutFromStatusItem() {
+    AppState.shared.openAbout()
+  }
+
+  @objc
+  private func quitFromStatusItem() {
+    AppState.shared.quit()
   }
 
   private func synchronizeMenuIconText() {
