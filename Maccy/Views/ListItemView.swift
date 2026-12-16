@@ -123,9 +123,11 @@ struct ListItemView<Title: View, ID: Hashable>: View {
     .frame(maxWidth: .infinity, alignment: .leading)
     .foregroundStyle(isSelected ? Color.white : .primary)
     // macOS 26 broke hovering if no background is present.
-    // The slight opcaity white background is a workaround
-    .background(isSelected ? Color.accentColor.opacity(0.8) : .white.opacity(0.001))
-    .clipShape(selectionAppearance.rect(cornerRadius: Popup.cornerRadius))
+    // The slight opacity white background is a workaround
+    .background(
+      isSelected ? Color.accentColor.opacity(0.8) : .white.opacity(0.001),
+      in: selectionAppearance.rect(cornerRadius: Popup.cornerRadius)
+    )
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(Text(accessibilityLabel))
     .accessibilityAddTraits(isSelected ? .isSelected : [])

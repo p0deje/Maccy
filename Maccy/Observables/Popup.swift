@@ -98,7 +98,7 @@ class Popup {
     var height = newHeight
 
     var minHeight = self.minimumHeight
-    // If the preview is non-empty make sure the window accomodates for it to be visible.
+    // If the preview is non-empty make sure the window accommodates for it to be visible.
     if AppState.shared.preview.state.isOpen && AppState.shared.navigator.leadSelection != nil {
       minHeight = max(minHeight, Self.minimumPreviewHeight)
     }
@@ -120,6 +120,8 @@ class Popup {
   }
 
   private func handleFirstKeyDown() {
+    guard !AppState.shared.isEditingItem else { return }
+
     if isClosed() {
       open(height: height)
       state = .opening
@@ -132,6 +134,8 @@ class Popup {
   }
 
   private func handleEvent(_ event: NSEvent) -> NSEvent? {
+    guard !AppState.shared.isEditingItem else { return event }
+
     switch event.type {
     case .keyDown:
       return handleKeyDown(event)
