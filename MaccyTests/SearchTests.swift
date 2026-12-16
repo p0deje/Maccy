@@ -225,6 +225,39 @@ extension SharedStateTests {
       #expect(search("m") == [])
     }
 
+    @Test("Search by kind")
+    func searchByKind() {
+      Defaults[.searchMode] = Search.Mode.exact
+      let text = HistoryItemDecorator(Self.historyItemWithTitle("foo bar"))
+      let image = HistoryItemDecorator(Self.historyItemWithImage(NSImage(named: "NSInfo")!))
+      let file = HistoryItemDecorator(Self.historyItemWithFileURL(URL(fileURLWithPath: "/tmp/foo.bar")))
+      let kindItems = [text, image, file]
+
+      func search(_ string: String) -> [Search.SearchResult] {
+        Search().search(string: string, within: kindItems)
+      }
+
+      func objects(_ results: [Search.SearchResult]) -> [Search.Searchable] {
+        results.map(\.object)
+      }
+
+      #expect(objects(search("")) == [text, image, file])
+      #expect(objects(search("type:text")) == [text])
+      #expect(objects(search("type:image")) == [image])
+      #expect(objects(search("type:file")) == [file])
+      #expect(objects(search("type:IMAGE")) == [image])
+      #expect(objects(search("type:image type:file")) == [image, file])
+
+      // The rest of the query keeps going through the search mode.
+      #expect(objects(search("type:file foo")) == [file])
+      #expect(objects(search("foo type:text")) == [text])
+      #expect(objects(search("type:file zzz")) == [])
+
+      // A word naming an unknown kind is searched for as it is.
+      #expect(objects(search("type:folder")) == [])
+      #expect(objects(search("type:")) == [])
+    }
+
     private func search(_ string: String) -> [Search.SearchResult] {
       return Search().search(string: string, within: items)
     }
@@ -245,6 +278,40 @@ extension SharedStateTests {
           value: value?.data(using: .utf8)
         )
       ]
+      let item = HistoryItem()
+      Storage.shared.context.insert(item)
+      item.contents = contents
+      item.title = item.generateTitle()
+
+      return item
+    }
+
+    @MainActor
+    private static func historyItemWithImage(_ value: NSImage) -> HistoryItem {
+      return historyItem([
+        HistoryItemContent(
+          type: NSPasteboard.PasteboardType.tiff.rawValue,
+          value: value.tiffRepresentation!
+        )
+      ])
+    }
+
+    @MainActor
+    private static func historyItemWithFileURL(_ value: URL) -> HistoryItem {
+      return historyItem([
+        HistoryItemContent(
+          type: NSPasteboard.PasteboardType.fileURL.rawValue,
+          value: value.dataRepresentation
+        ),
+        HistoryItemContent(
+          type: NSPasteboard.PasteboardType.string.rawValue,
+          value: value.lastPathComponent.data(using: .utf8)
+        )
+      ])
+    }
+
+    @MainActor
+    private static func historyItem(_ contents: [HistoryItemContent]) -> HistoryItem {
       let item = HistoryItem()
       Storage.shared.context.insert(item)
       item.contents = contents
