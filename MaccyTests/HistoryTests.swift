@@ -210,6 +210,30 @@ extension SharedStateTests {
       #expect(history.items[0].text == "bar")
     }
 
+    @Test("Replacing duplicate does not retain replaced item in sessionLog")
+    func replacingDuplicateDoesNotRetainReplacedItemInSessionLog() {
+      Clipboard.shared.changeCount += 1
+      let originalChangeCount = Clipboard.shared.changeCount
+
+      let first = historyItem("foo")
+      history.add(first)
+
+      Clipboard.shared.changeCount += 1
+      let duplicate = historyItem("foo")
+      history.add(duplicate)
+
+      // A subsequent item referencing the replaced item's changeCount should not find it in sessionLog.
+      Clipboard.shared.changeCount += 1
+      let unrelated = historyItem("bar")
+      unrelated.contents.append(HistoryItemContent(
+        type: NSPasteboard.PasteboardType.modified.rawValue,
+        value: String(originalChangeCount).data(using: .utf8)
+      ))
+      history.add(unrelated)
+
+      #expect(history.items.count == 2)
+    }
+
     @Test("Clearing unpinned")
     func clearingUnpinned() throws {
       let pinned = history.add(historyItem("foo"))

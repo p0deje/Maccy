@@ -24,13 +24,41 @@ extension NSImage {
       return self
     }
 
-    return NSImage(size: newSize, flipped: false) { destRect in
-      if let context = NSGraphicsContext.current {
-        context.imageInterpolation = .high
-        self.draw(in: destRect, from: NSRect.zero, operation: .copy, fraction: 1)
-      }
+    let scale = NSScreen.main?.backingScaleFactor ?? 2.0
+    let pixelsWide = max(1, Int((newSize.width * scale).rounded()))
+    let pixelsHigh = max(1, Int((newSize.height * scale).rounded()))
 
-      return true
+    guard let rep = NSBitmapImageRep(
+      bitmapDataPlanes: nil,
+      pixelsWide: pixelsWide,
+      pixelsHigh: pixelsHigh,
+      bitsPerSample: 8,
+      samplesPerPixel: 4,
+      hasAlpha: true,
+      isPlanar: false,
+      colorSpaceName: .deviceRGB,
+      bytesPerRow: 0,
+      bitsPerPixel: 0
+    ) else {
+      return self
     }
+    rep.size = newSize
+
+    NSGraphicsContext.saveGraphicsState()
+    if let context = NSGraphicsContext(bitmapImageRep: rep) {
+      NSGraphicsContext.current = context
+      context.imageInterpolation = .high
+      self.draw(
+        in: NSRect(origin: .zero, size: newSize),
+        from: NSRect.zero,
+        operation: .copy,
+        fraction: 1
+      )
+    }
+    NSGraphicsContext.restoreGraphicsState()
+
+    let resizedImage = NSImage(size: newSize)
+    resizedImage.addRepresentation(rep)
+    return resizedImage
   }
 }

@@ -1,5 +1,6 @@
 import AppKit
 import Defaults
+import ImageIO
 import Sauce
 import SwiftData
 import Vision
@@ -182,6 +183,28 @@ class HistoryItem {
     }
 
     return data
+  }
+
+  /// Reads pixel dimensions from image headers without decoding full pixel buffers.
+  var imagePixelSize: NSSize? {
+    guard let data = imageData,
+          let source = CGImageSourceCreateWithData(data as CFData, nil),
+          let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+          let width = properties[kCGImagePropertyPixelWidth] as? CGFloat,
+          let height = properties[kCGImagePropertyPixelHeight] as? CGFloat else {
+      return nil
+    }
+
+    if let orientation = properties[kCGImagePropertyOrientation] as? UInt32,
+       (5...8).contains(orientation) {
+      return NSSize(width: height, height: width)
+    }
+
+    return NSSize(width: width, height: height)
+  }
+
+  var hasImage: Bool {
+    cachedDecodedImage != nil || imagePixelSize != nil
   }
 
   var image: NSImage? {

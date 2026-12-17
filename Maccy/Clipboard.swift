@@ -217,6 +217,12 @@ class Clipboard {
         types = types.subtracting([.microsoftLinkSource, .microsoftObjectLink, .pdf])
       }
 
+      // Avoid storing redundant uncompressed TIFF data when a compressed
+      // image representation is already present on the pasteboard.
+      if types.contains(.tiff) && !types.isDisjoint(with: [.png, .jpeg, .heic]) {
+        types.remove(.tiff)
+      }
+
       types.forEach { type in
         contents.append(HistoryItemContent(type: type.rawValue, value: item.data(forType: type)))
       }

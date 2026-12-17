@@ -81,9 +81,11 @@ class Popup {
     AppState.shared.appDelegate?.panel.open(height: height, at: popupPosition)
   }
 
+  @MainActor
   func reset() {
     state = .toggle
     KeyboardShortcuts.enable(.popup)
+    AppState.shared.history.cleanupPreviewImages()
   }
 
   func close() {

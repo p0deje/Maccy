@@ -301,6 +301,25 @@ extension SharedStateTests {
       #expect(Set(copied.contents.map(\.type)) == [stringType.rawValue])
     }
 
+    @Test("Skips redundant TIFF when PNG is present")
+    func skipsRedundantTiffWhenPngIsPresent() async throws {
+      let tiffData = try #require(image.tiffRepresentation)
+      let bitmap = try #require(NSBitmapImageRep(data: tiffData))
+      let pngData = try #require(bitmap.representation(using: .png, properties: [:]))
+
+      let item = NSPasteboardItem()
+      item.setData(tiffData, forType: .tiff)
+      item.setData(pngData, forType: .png)
+
+      let copies = try await waitForCopies(after: {
+        pasteboard.clearContents()
+        pasteboard.writeObjects([item])
+      })
+      let copied = try #require(copies.first)
+      #expect(copies.count == 1)
+      #expect(Set(copied.contents.map(\.type)) == [NSPasteboard.PasteboardType.png.rawValue])
+    }
+
     private func waitForCopies(expectingCopy: Bool = true, after trigger: () -> Void) async throws -> [HistoryItem] {
       var copies: [HistoryItem] = []
       clipboard.onNewCopy { copies.append($0) }

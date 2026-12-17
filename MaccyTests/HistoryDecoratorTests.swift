@@ -80,6 +80,41 @@ extension SharedStateTests {
       #expect(try #require(itemDecorator.thumbnailImage).size == NSSize(width: 40, height: 40))
     }
 
+    @Test("Resized image does not retain source image")
+    func resizedImageDoesNotRetainSourceImage() {
+      weak var weakSource: NSImage?
+      var resized: NSImage?
+
+      autoreleasepool {
+        let source = NSImage(size: NSSize(width: 200, height: 200))
+        source.lockFocus()
+        NSColor.red.setFill()
+        NSRect(origin: .zero, size: source.size).fill()
+        source.unlockFocus()
+        weakSource = source
+        resized = source.resized(to: NSSize(width: 40, height: 40))
+      }
+
+      #expect(resized?.size == NSSize(width: 40, height: 40))
+      #expect(weakSource == nil)
+    }
+
+    @Test("Cleanup images allows regeneration")
+    func cleanupImagesAllowsRegeneration() async throws {
+      let image = try #require(NSImage(named: "NSApplicationIcon"))
+      let itemDecorator = historyItemDecorator(image)
+
+      let firstPreview = await itemDecorator.asyncGetPreviewImage()
+      #expect(firstPreview != nil)
+
+      itemDecorator.cleanupImages()
+      #expect(itemDecorator.previewImage == nil)
+      #expect(itemDecorator.thumbnailImage == nil)
+
+      let regeneratedPreview = await itemDecorator.asyncGetPreviewImage()
+      #expect(regeneratedPreview != nil)
+    }
+
     @Test("File", arguments: ["/tmp/foo.bar", "/tmp/产品培训/产品培训.txt"])
     func file(path: String) {
       let url = URL(fileURLWithPath: path)
