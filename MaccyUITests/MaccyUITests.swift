@@ -282,6 +282,56 @@ class MaccyUITests: XCTestCase {
     assertNotExists(items[copy2])
   }
 
+  func testDeleteButtonTargetsClickedRowAndKeepsPopupOpen() {
+    popUpWithMouse()
+    assertExists(items[copy2])
+    let buttons = app.buttons.matching(identifier: "delete-history-item")
+    XCTAssertEqual(buttons.count, 2)
+    let changeCount = pasteboard.changeCount
+    hoverAndClick(buttons.element(boundBy: 1))
+    assertNotExists(items[copy2])
+    assertExists(items[copy1])
+    XCTAssertEqual(pasteboard.changeCount, changeCount)
+
+    hoverAndClick(buttons.firstMatch)
+    assertNotExists(items[copy1])
+    assertNotExists(buttons.firstMatch)
+    assertExists(app.textFields.firstMatch)
+    XCTAssertEqual(pasteboard.changeCount, changeCount)
+  }
+
+  func testDeleteButtonDuringSearch() {
+    // Nine consecutive digits cannot occur in the other two UUID titles.
+    let query = "123456789"
+    let target = "Meeting " + query
+    copyToClipboard(target)
+    popUpWithMouse()
+    search(query)
+    assertExists(items[target])
+    assertNotExists(items[copy1])
+    hoverAndClick(app.buttons.matching(identifier: "delete-history-item").firstMatch)
+    assertNotExists(items[target])
+    assertSearchFieldValue(query)
+    assertPasteboardStringEquals(target)
+
+    app.typeKey(.escape, modifierFlags: [])
+    popUpWithMouse()
+    assertExists(items[copy1])
+    assertExists(items[copy2])
+    assertNotExists(items[target])
+  }
+
+  func testDeletePinnedEntryWithButton() {
+    popUpWithMouse()
+    pin(copy2)
+    let buttons = app.buttons.matching(identifier: "delete-history-item")
+    hoverAndClick(buttons.firstMatch)
+    assertNotExists(items[copy2])
+    assertExists(items[copy1])
+    XCTAssertEqual(buttons.count, 1)
+    assertPasteboardStringEquals(copy1)
+  }
+
   func testClear() {
     popUpWithMouse()
     scrollIntoViewIfNeeded(items[copy2].firstMatch)

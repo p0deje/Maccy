@@ -24,6 +24,7 @@ struct HistoryItemView: View {
 
   @Default(.showHexColorSwatch) private var showHexColorSwatch
   @Environment(AppState.self) private var appState
+  @State private var hoveringDelete = false
 
   private var colorSwatchImage: NSImage? {
     guard showHexColorSwatch else { return nil }
@@ -41,7 +42,48 @@ struct HistoryItemView: View {
     }
   }
 
+  private func performDelete() {
+    guard appState.history.items.contains(item) else { return }
+
+    let navigator = appState.navigator
+    if navigator.hoverSelectionWhileKeyboardNavigating == item.id {
+      navigator.hoverSelectionWhileKeyboardNavigating = nil
+    }
+    if item.isSelected {
+      if navigator.selection.count == 1 {
+        appState.deleteSelection()
+        return
+      }
+      // Toggle just this item out of a multiple selection before removing it.
+      navigator.addToSelection(item: item)
+    }
+    appState.history.delete(item)
+  }
+
   var body: some View {
+    HStack(spacing: 2) {
+      copyArea
+      Button(role: .destructive, action: performDelete) {
+        Image(systemName: hoveringDelete ? "trash.fill" : "trash")
+          .font(.system(size: 12, weight: .medium))
+          .foregroundStyle(hoveringDelete ? Color.red : .secondary)
+          .frame(width: 24, height: Popup.itemHeight)
+          .background(hoveringDelete ? Color.red.opacity(0.12) : .clear, in: .rect(cornerRadius: Popup.cornerRadius))
+          .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .focusable(false)
+      .excludeFromWindowMovableByBackground()
+      .accessibilityIdentifier("delete-history-item")
+      .accessibilityLabel(Text("history_item_delete_action"))
+      .accessibilityHint(Text(item.accessibilityLabel))
+      .help(Text("history_item_delete_action"))
+      .onHover { hoveringDelete = $0 }
+      .padding(.trailing, 4)
+    }
+  }
+
+  private var copyArea: some View {
     ListItemView(
       id: item.id,
       selectionId: item.id,
@@ -66,7 +108,7 @@ struct HistoryItemView: View {
       appState.history.togglePin(item)
     }
     .accessibilityAction(named: Text("history_item_delete_action")) {
-      appState.history.delete(item)
+      performDelete()
     }
   }
 }

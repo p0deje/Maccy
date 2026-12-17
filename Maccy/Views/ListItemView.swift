@@ -78,6 +78,9 @@ struct ListItemView<Title: View, ID: Hashable>: View {
 
       if let image {
         Image(nsImage: image)
+          .resizable()
+          .scaledToFit()
+          .frame(maxWidth: image.size.width, maxHeight: image.size.height)
           .accessibilityIdentifier("copy-history-item")
           .accessibilityHidden(true)
           .padding(.trailing, 5)
