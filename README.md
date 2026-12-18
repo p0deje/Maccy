@@ -122,7 +122,16 @@ defaults write org.p0deje.Maccy clipboardCheckInterval 0.1 # 100 ms
 ### Why doesn't it paste when I select an item in history?
 
 1. Make sure you have "Paste automatically" enabled in Preferences.
-2. Make sure "Maccy" is added to System Settings -> Privacy & Security -> Accessibility.
+2. Make sure "Maccy" is allowed in System Settings -> Privacy & Security. The setting's name depends on your macOS version:
+   * macOS 26 and earlier: Accessibility.
+   * macOS 27.0–27.2: Device Control and Data Access.
+   * macOS 27.3 and later: System & App Protection Override. The Accessibility list there is now only for assistive apps
+     and no longer lets you add Maccy. Click the + button under the System & App Protection Override list, choose Maccy
+     and confirm.
+
+Maccy needs this permission only to paste: it presses <kbd>COMMAND (⌘)</kbd> + <kbd>V</kbd> in the active app for you.
+Without it, the selected item is still copied to the clipboard, so you can paste it yourself.
+Permissions granted before upgrading to macOS 27.3 stay in effect.
 
 ### When assigning a hotkey to open Maccy, it says that this hotkey is already used in some system setting.
 
