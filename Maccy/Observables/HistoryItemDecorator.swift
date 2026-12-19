@@ -7,6 +7,7 @@ import Sauce
 @Observable
 class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   private static let previewMaxParagraphSize = 10_000
+  private static let previewSearch = Search()
 
   static func == (lhs: HistoryItemDecorator, rhs: HistoryItemDecorator) -> Bool {
     return lhs.id == rhs.id
@@ -19,6 +20,7 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
 
   var title: String = ""
   var attributedTitle: AttributedString?
+  var highlightQuery: String = ""
 
   var isVisible: Bool = true
   var selectionIndex: Int = -1
@@ -200,30 +202,38 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   }
 
   func highlight(_ query: String, _ ranges: [Range<String.Index>]) {
+    highlightQuery = query
     guard !query.isEmpty, !title.isEmpty else {
       attributedTitle = nil
       return
     }
 
     var attributedString = AttributedString(title.shortened(to: 500))
-    for range in ranges {
-      if let lowerBound = AttributedString.Index(range.lowerBound, within: attributedString),
-         let upperBound = AttributedString.Index(range.upperBound, within: attributedString) {
-        switch Defaults[.highlightMatch] {
-        case .bold:
-          attributedString[lowerBound..<upperBound].font = .bold(.body)()
-        case .italic:
-          attributedString[lowerBound..<upperBound].font = .italic(.body)()
-        case .underline:
-          attributedString[lowerBound..<upperBound].underlineStyle = .single
-        default:
-          attributedString[lowerBound..<upperBound].backgroundColor = .findHighlightColor
-          attributedString[lowerBound..<upperBound].foregroundColor = .black
-        }
-      }
-    }
+    Defaults[.highlightMatch].apply(to: &attributedString, ranges: ranges)
 
     attributedTitle = attributedString
+  }
+
+  func previewMatchRanges(using search: Search? = nil) -> [Range<String.Index>] {
+    guard !highlightQuery.isEmpty, !previewText.string.isEmpty else {
+      return []
+    }
+
+    return (search ?? Self.previewSearch).matchRanges(for: highlightQuery, in: previewText.string)
+  }
+
+  func attributedPreviewText(
+    highlightMatch: HighlightMatch = Defaults[.highlightMatch],
+    using search: Search? = nil
+  ) -> AttributedString? {
+    let ranges = previewMatchRanges(using: search)
+    guard !ranges.isEmpty else {
+      return nil
+    }
+
+    var attributedString = AttributedString(previewText.string)
+    highlightMatch.apply(to: &attributedString, ranges: ranges)
+    return attributedString
   }
 
   private func synchronizeItemPin() {

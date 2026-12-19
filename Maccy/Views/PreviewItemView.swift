@@ -1,4 +1,5 @@
 import AppKit
+import Defaults
 import KeyboardShortcuts
 import SwiftUI
 
@@ -6,6 +7,8 @@ struct PreviewItemView: View {
   private static let largeTextThreshold = 1_000
 
   var item: HistoryItemDecorator
+  @Default(.highlightMatch) private var highlightMatch
+  @Default(.searchMode) private var searchMode
 
   @ViewBuilder
   func previewImage(content: () -> some View) -> some View {
@@ -54,13 +57,24 @@ struct PreviewItemView: View {
         }
       } else {
         if item.previewText.byteCount >= Self.largeTextThreshold {
-          LargeTextView(text: item.previewText.string)
-            .id("textpreview-\(item.id)")
+          let ranges = item.previewMatchRanges()
+          LargeTextView(
+            text: item.previewText.string,
+            highlightRanges: ranges,
+            highlightStyle: highlightMatch
+          )
+          .id("textpreview-\(item.id)")
         } else {
           ScrollView {
-            Text(item.previewText.string)
-              .font(.body)
-              .frame(maxWidth: .infinity, alignment: .leading)
+            if let attributedPreview = item.attributedPreviewText(highlightMatch: highlightMatch) {
+              Text(attributedPreview)
+                .font(.body)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+              Text(item.previewText.string)
+                .font(.body)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
           }
           .frame(maxWidth: .infinity)
         }

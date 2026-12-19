@@ -6,6 +6,8 @@ struct LargeTextView: NSViewRepresentable {
   @Environment(\.isEnabled) private var isEnabled
 
   private let previewText: String?
+  private let highlightRanges: [Range<String.Index>]
+  private let highlightStyle: HighlightMatch
   private let editorState: EditorState?
   private let isEditableOverwrite: Bool
   private var accessibilityLabel: String?
@@ -13,9 +15,16 @@ struct LargeTextView: NSViewRepresentable {
 
   private var isEditable: Bool { isEditableOverwrite && editorState != nil }
 
-  init(text: String, accessibilityLabel: String? = nil) {
+  init(
+    text: String,
+    highlightRanges: [Range<String.Index>] = [],
+    highlightStyle: HighlightMatch = .color,
+    accessibilityLabel: String? = nil
+  ) {
     self.isEditableOverwrite = false
     self.previewText = text
+    self.highlightRanges = highlightRanges
+    self.highlightStyle = highlightStyle
     self.editorState = nil
     self.accessibilityLabel = accessibilityLabel
   }
@@ -28,6 +37,8 @@ struct LargeTextView: NSViewRepresentable {
   ) {
     self.isEditableOverwrite = isEditable
     self.previewText = nil
+    self.highlightRanges = []
+    self.highlightStyle = .color
     self.editorState = editorState
     self.accessibilityLabel = accessibilityLabel
     self.onCancel = onCancel
@@ -38,15 +49,25 @@ struct LargeTextView: NSViewRepresentable {
   }
 
   func makeNSView(context: Context) -> NSScrollView {
+    let textColor: NSColor = isEnabled ? .labelColor : .disabledControlTextColor
     let scrollView = Self.makeScrollView(
       text: editorState?.text ?? previewText ?? "",
       isEditable: isEditable,
       accessibilityLabel: accessibilityLabel,
-      textColor: isEnabled ? .labelColor : .disabledControlTextColor
+      textColor: textColor
     )
     if let textView = scrollView.documentView as? NSTextView {
       textView.delegate = context.coordinator
       editorState?.textView = textView
+      if !isEditable, !highlightRanges.isEmpty {
+        Self.applyPreviewText(
+          previewText ?? "",
+          highlightRanges: highlightRanges,
+          highlightStyle: highlightStyle,
+          textColor: textColor,
+          to: textView
+        )
+      }
     }
     return scrollView
   }
@@ -56,24 +77,72 @@ struct LargeTextView: NSViewRepresentable {
     context.coordinator.parent = self
     guard let textView = scrollView.documentView as? NSTextView else { return }
 
+    let textColor: NSColor = isEnabled ? .labelColor : .disabledControlTextColor
     textView.isEditable = isEditable
     textView.isSelectable = isEditable
     textView.allowsUndo = isEditable
-    textView.textColor = isEnabled ? .labelColor : .disabledControlTextColor
     textView.setAccessibilityLabel(accessibilityLabel)
 
     if previousEditorState !== editorState {
       previousEditorState?.detach()
+      textView.textColor = textColor
       textView.string = editorState?.text ?? previewText ?? ""
       editorState?.textView = textView
     }
 
     // The native text view owns editable content until it is saved. SwiftUI
     // updates must not copy the text or replace its storage after each edit.
-    guard !isEditable else { return }
-    guard context.coordinator.lastPreviewText != previewText else { return }
-    context.coordinator.lastPreviewText = previewText
-    textView.string = previewText ?? ""
+    if isEditable {
+      textView.textColor = textColor
+      return
+    }
+
+    let coordinator = context.coordinator
+    guard coordinator.lastPreviewText != previewText
+      || coordinator.lastHighlightRanges != highlightRanges
+      || coordinator.lastHighlightStyle != highlightStyle
+      || coordinator.lastIsEnabled != isEnabled else {
+      return
+    }
+    coordinator.lastPreviewText = previewText
+    coordinator.lastHighlightRanges = highlightRanges
+    coordinator.lastHighlightStyle = highlightStyle
+    coordinator.lastIsEnabled = isEnabled
+    Self.applyPreviewText(
+      previewText ?? "",
+      highlightRanges: highlightRanges,
+      highlightStyle: highlightStyle,
+      textColor: textColor,
+      to: textView
+    )
+  }
+
+  static func applyPreviewText(
+    _ text: String,
+    highlightRanges: [Range<String.Index>],
+    highlightStyle: HighlightMatch,
+    textColor: NSColor,
+    to textView: NSTextView
+  ) {
+    let baseFont = NSFont.systemFont(ofSize: NSFont.systemFontSize)
+    let attributed = NSMutableAttributedString(
+      string: text,
+      attributes: [
+        .font: baseFont,
+        .foregroundColor: textColor
+      ]
+    )
+    if highlightRanges.isEmpty {
+      textView.isRichText = false
+      textView.font = baseFont
+      textView.textColor = textColor
+      textView.textStorage?.setAttributedString(attributed)
+      return
+    }
+
+    highlightStyle.apply(to: attributed, in: text, ranges: highlightRanges, baseFont: baseFont)
+    textView.isRichText = true
+    textView.textStorage?.setAttributedString(attributed)
   }
 
   static func dismantleNSView(
@@ -171,10 +240,15 @@ struct LargeTextView: NSViewRepresentable {
   final class Coordinator: NSObject, NSTextViewDelegate {
     var parent: LargeTextView
     var lastPreviewText: String?
+    var lastHighlightRanges: [Range<String.Index>]
+    var lastHighlightStyle: HighlightMatch
+    var lastIsEnabled: Bool?
 
     init(_ parent: LargeTextView) {
       self.parent = parent
       self.lastPreviewText = parent.previewText
+      self.lastHighlightRanges = parent.highlightRanges
+      self.lastHighlightStyle = parent.highlightStyle
     }
 
     func textDidChange(_ notification: Notification) {

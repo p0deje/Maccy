@@ -225,6 +225,38 @@ extension SharedStateTests {
       #expect(search("m") == [])
     }
 
+    @Test("Match ranges in exact mode finds all occurrences")
+    func matchRangesExact() {
+      Defaults[.searchMode] = .exact
+      let text = "Foo bar FOO baz foo"
+      let ranges = Search().matchRanges(for: "foo", in: text)
+      #expect(ranges.map { String(text[$0]) } == ["Foo", "FOO", "foo"])
+      #expect(Search().matchRanges(for: "", in: text).isEmpty)
+      #expect(Search().matchRanges(for: "missing", in: text).isEmpty)
+    }
+
+    @Test("Match ranges in regexp mode finds all non-empty matches")
+    func matchRangesRegexp() {
+      Defaults[.searchMode] = .regexp
+      let text = "alpha 123 beta 456"
+      let ranges = Search().matchRanges(for: "[0-9]+", in: text)
+      #expect(ranges.map { String(text[$0]) } == ["123", "456"])
+      #expect(Search().matchRanges(for: "z*", in: "abc").isEmpty)
+    }
+
+    @Test("Match ranges in fuzzy and mixed modes")
+    func matchRangesFuzzyAndMixed() {
+      let text = "Hello world\nSecond line hello"
+
+      Defaults[.searchMode] = .fuzzy
+      let fuzzyRanges = Search().matchRanges(for: "hlo", in: text)
+      #expect(!fuzzyRanges.isEmpty)
+
+      Defaults[.searchMode] = .mixed
+      let mixedExact = Search().matchRanges(for: "hello", in: text)
+      #expect(mixedExact.map { String(text[$0]) } == ["Hello", "hello"])
+    }
+
     private func search(_ string: String) -> [Search.SearchResult] {
       return Search().search(string: string, within: items)
     }
