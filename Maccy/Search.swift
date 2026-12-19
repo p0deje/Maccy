@@ -53,6 +53,72 @@ class Search {
     }
   }
 
+  func matchRanges(for query: String, in text: String) -> [Range<String.Index>] {
+    guard !query.isEmpty, !text.isEmpty else {
+      return []
+    }
+
+    switch Defaults[.searchMode] {
+    case .mixed:
+      let exact = allRanges(of: query, in: text, options: .caseInsensitive)
+      if !exact.isEmpty {
+        return exact
+      }
+      let regexp = allRanges(of: query, in: text, options: .regularExpression)
+      if !regexp.isEmpty {
+        return regexp
+      }
+      return fuzzyRanges(for: query, in: text)
+    case .regexp:
+      return allRanges(of: query, in: text, options: .regularExpression)
+    case .fuzzy:
+      return fuzzyRanges(for: query, in: text)
+    case .exact:
+      return allRanges(of: query, in: text, options: .caseInsensitive)
+    }
+  }
+
+  private func allRanges(
+    of query: String,
+    in text: String,
+    options: NSString.CompareOptions
+  ) -> [Range<String.Index>] {
+    var ranges: [Range<String.Index>] = []
+    var searchStart = text.startIndex
+
+    while searchStart < text.endIndex,
+          let range = text.range(of: query, options: options, range: searchStart..<text.endIndex) {
+      if range.isEmpty {
+        searchStart = text.index(after: range.upperBound)
+      } else {
+        ranges.append(range)
+        searchStart = range.upperBound
+      }
+    }
+
+    return ranges
+  }
+
+  private func fuzzyRanges(for query: String, in text: String) -> [Range<String.Index>] {
+    let pattern = fuse.createPattern(from: query)
+    var searchString = text
+    if searchString.count > fuzzySearchLimit {
+      let stopIndex = searchString.index(searchString.startIndex, offsetBy: fuzzySearchLimit)
+      searchString = "\(searchString[...stopIndex])"
+    }
+
+    guard let fuzzyResult = fuse.search(pattern, in: searchString) else {
+      return []
+    }
+
+    let startIndex = text.startIndex
+    return fuzzyResult.ranges.map {
+      let lowerBound = text.index(startIndex, offsetBy: $0.lowerBound)
+      let upperBound = text.index(startIndex, offsetBy: $0.upperBound + 1)
+      return lowerBound..<upperBound
+    }
+  }
+
   private func fuzzySearch(string: String, within: [Searchable]) -> [SearchResult] {
     let pattern = fuse.createPattern(from: string)
     let searchResults: [SearchResult] = within.compactMap { item in

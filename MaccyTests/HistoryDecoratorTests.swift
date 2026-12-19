@@ -132,6 +132,62 @@ extension SharedStateTests {
       #expect(itemDecorator.attributedTitle == nil)
     }
 
+    @Test("Highlight preview text across multiline content")
+    func highlightPreviewText() throws {
+      let savedSearchMode = Defaults[.searchMode]
+      defer { Defaults[.searchMode] = savedSearchMode }
+      Defaults[.searchMode] = .exact
+
+      let content = "  first line match\nsecond line MATCH"
+      let itemDecorator = historyItemDecorator(content)
+      itemDecorator.highlight("match", [])
+
+      let attributed = try #require(itemDecorator.attributedPreviewText(highlightMatch: .bold))
+      var expected = AttributedString(content)
+      let firstRange = try #require(expected.range(of: "match"))
+      let secondRange = try #require(expected.range(of: "MATCH"))
+      expected[firstRange].font = .bold(.body)()
+      expected[secondRange].font = .bold(.body)()
+      #expect(attributed == expected)
+
+      itemDecorator.highlight("", [])
+      #expect(itemDecorator.attributedPreviewText(highlightMatch: .bold) == nil)
+    }
+
+    @Test("LargeTextView applies and clears highlight attributes")
+    func largeTextViewHighlighting() throws {
+      let text = "alpha beta alpha"
+      let scrollView = LargeTextView.makeScrollView(text: text)
+      let textView = try #require(scrollView.documentView as? NSTextView)
+      let firstRange = try #require(text.range(of: "alpha"))
+      let secondRange = try #require(text.range(of: "alpha", options: .backwards))
+
+      LargeTextView.applyPreviewText(
+        text,
+        highlightRanges: [firstRange, secondRange],
+        highlightStyle: .color,
+        textColor: .labelColor,
+        to: textView
+      )
+
+      let storage = try #require(textView.textStorage)
+      #expect(textView.isRichText)
+      #expect(storage.attribute(.backgroundColor, at: 0, effectiveRange: nil) as? NSColor == .findHighlightColor)
+      #expect(storage.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor == .black)
+      #expect(storage.attribute(.backgroundColor, at: 6, effectiveRange: nil) == nil)
+      #expect(storage.attribute(.backgroundColor, at: 11, effectiveRange: nil) as? NSColor == .findHighlightColor)
+
+      LargeTextView.applyPreviewText(
+        text,
+        highlightRanges: [],
+        highlightStyle: .color,
+        textColor: .labelColor,
+        to: textView
+      )
+      #expect(!textView.isRichText)
+      #expect(storage.attribute(.backgroundColor, at: 0, effectiveRange: nil) == nil)
+    }
+
     private func historyItemDecorator(
       _ value: String?,
       application: String? = "com.apple.finder"
