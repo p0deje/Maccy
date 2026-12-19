@@ -1,3 +1,5 @@
+import AppKit
+
 extension String {
   func shortened(to maxLength: Int) -> String {
     guard let end = index(startIndex, offsetBy: maxLength, limitedBy: endIndex), end != endIndex else {
@@ -5,6 +7,30 @@ extension String {
     }
 
     return String(self[startIndex..<end])
+  }
+
+  // Shortens the string so it fits in `maxWidth` points when drawn with `font`,
+  // ending with an ellipsis if anything was cut.
+  func shortened(toWidth maxWidth: CGFloat, font: NSFont) -> String {
+    let attributes: [NSAttributedString.Key: Any] = [.font: font]
+    func fits(_ string: String) -> Bool {
+      (string as NSString).size(withAttributes: attributes).width <= maxWidth
+    }
+
+    if fits(self) {
+      return self
+    }
+
+    var result = self
+    while !result.isEmpty {
+      result.removeLast()
+      let candidate = result.trimmingCharacters(in: .whitespaces) + "…"
+      if fits(candidate) {
+        return candidate
+      }
+    }
+
+    return "…"
   }
 }
 

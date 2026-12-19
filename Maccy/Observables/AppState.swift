@@ -34,7 +34,17 @@ class AppState: Sendable {
     var title = history.firstUnpinnedItem?.text.shortened(to: 100)
       .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     title.unicodeScalars.removeAll(where: CharacterSet.newlines.contains)
-    return title.shortened(to: 20)
+    // Tabs render as wide tab stops in the status bar button.
+    title = title.replacingOccurrences(of: "\t", with: " ")
+
+    var shortened = title.shortened(to: 20)
+    if shortened != title {
+      shortened = shortened.trimmingCharacters(in: .whitespaces) + "…"
+    }
+
+    // A character cap alone isn't enough: 20 CJK characters or emoji can be
+    // twice as wide as 20 Latin ones and push other status items out of view.
+    return shortened.shortened(toWidth: 150, font: .menuBarFont(ofSize: 0))
   }
 
   private let about = About()

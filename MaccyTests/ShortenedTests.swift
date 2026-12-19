@@ -1,3 +1,4 @@
+import AppKit
 import Testing
 @testable import Maccy
 
@@ -24,5 +25,24 @@ struct ShortenedTests {
     let result = input.shortened(to: length)
     #expect(result.count <= length)
     #expect(result.count == min(length, input.count))
+  }
+
+  @Test("Shortened to width is a no-op when the string fits")
+  func shortenedToWidthNoOpWhenFits() {
+    let font = NSFont.menuBarFont(ofSize: 0)
+    #expect("Short text".shortened(toWidth: 150, font: font) == "Short text")
+  }
+
+  @Test("Shortened to width cuts wide strings and adds an ellipsis", arguments: [
+    String(repeating: "这是很长的文本", count: 3),
+    String(repeating: "👨‍👩‍👧‍👦", count: 20),
+    String(repeating: "W", count: 20)
+  ])
+  func shortenedToWidthCutsWideStrings(input: String) {
+    let font = NSFont.menuBarFont(ofSize: 0)
+    let result = input.shortened(toWidth: 150, font: font)
+    #expect(result.hasSuffix("…"))
+    #expect(result.count < input.count)
+    #expect((result as NSString).size(withAttributes: [.font: font]).width <= 150)
   }
 }
