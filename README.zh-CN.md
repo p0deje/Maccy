@@ -61,7 +61,7 @@ brew install maccy
 6. 要删除某条历史记录，按 <kbd>OPTION (⌥)</kbd> + <kbd>DELETE (⌫)</kbd>。
 7. 要查看历史记录项的完整文本，将鼠标悬停等待几秒即可显示提示框。
 8. 要将历史记录项置顶（固定在列表顶部），按 <kbd>OPTION (⌥)</kbd> + <kbd>P</kbd>。该项目会移至顶部，并分配一个随机但永久的快捷键。再次按 <kbd>OPTION (⌥)</kbd> + <kbd>P</kbd> 可取消置顶。
-9. 要清除所有未置顶的项目，在菜单中选择 _清除_（_Clear_），或按 <kbd>OPTION (⌥)</kbd> + <kbd>COMMAND (⌘)</kbd> + <kbd>DELETE (⌫)</kbd>。要清除包括已置顶在内的全部项目，按住 <kbd>OPTION (⌥)</kbd> 并在菜单中选择 _清除_，或按 <kbd>SHIFT (⇧)</kbd> + <kbd>OPTION (⌥)</kbd> + <kbd>COMMAND (⌘)</kbd> + <kbd>DELETE (⌫)</kbd>。
+9. 要清除所有未置顶的项目，在菜单中选择 _清除_（_Clear_），或按 <kbd>OPTION (⌥)</kbd> + <kbd>COMMAND (⌘)</kbd> + <kbd>DELETE (⌫)</kbd>。要清除包括已置顶在内的全部项目，按住 <kbd>SHIFT (⇧)</kbd> 并在菜单中选择 _全部清除_（_Clear all_），或按 <kbd>SHIFT (⇧)</kbd> + <kbd>OPTION (⌥)</kbd> + <kbd>COMMAND (⌘)</kbd> + <kbd>DELETE (⌫)</kbd>。
 10. 要暂停 Maccy 并忽略新复制的内容，按住 <kbd>OPTION (⌥)</kbd> 点击菜单栏图标。
 11. 要仅忽略下一次复制，按住 <kbd>OPTION (⌥)</kbd> + <kbd>SHIFT (⇧)</kbd> 点击菜单栏图标。
 12. 要自定义行为，打开“偏好设置…”（Preferences…）窗口，或按 <kbd>COMMAND (⌘)</kbd> + <kbd>,</kbd>。
