@@ -1,8 +1,8 @@
-"Title" = "";
-"Key" = "";
-"Alias" = "";
-"Content" = "";
-"ContentIsNotText" = "";
+"Title" = "Fästa objekt";
+"Key" = "Tangent";
+"Alias" = "Titel";
+"Content" = "Innehåll";
+"ContentIsNotText" = "Innehåll som inte kan redigeras (bild eller fil)";
 "ParagraphsTooLongToEdit" = "Texten innehåller stycken som är för långa för att redigeras.";
-"RichTextEditWarning" = "";
-"PinCustomizationDescription" = "";
+"RichTextEditWarning" = "Redigering tar bort all formatering.";
+"PinCustomizationDescription" = "Du kan anpassa kortkommandot, titeln och innehållet för alla fästa objekt. Dubbelklicka på objektet och ange ett nytt värde för att redigera det.\nObservera att endast ren text kan ändras.";
