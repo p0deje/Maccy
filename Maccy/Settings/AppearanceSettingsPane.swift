@@ -109,6 +109,10 @@ struct AppearanceSettingsPane: View {
         Defaults.Toggle(key: .openPreviewAutomatically) {
           Text("OpenPreviewAutomatically", tableName: "AppearanceSettings")
         }
+        Defaults.Toggle(key: .previewOpeningAnimation) {
+          Text("PreviewOpeningAnimation", tableName: "AppearanceSettings")
+        }
+        .help(Text("PreviewOpeningAnimationTooltip", tableName: "AppearanceSettings"))
       }
 
       Settings.Section(label: { Text("PreviewDelay", tableName: "AppearanceSettings") }) {
