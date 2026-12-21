@@ -5,7 +5,7 @@
 "Title" = "Allmänt";
 "Open" = "Öppna:";
 "Delete" = "Ta bort:";
-"OpenTooltip" = "Globalt kortkommando för att öppna applikationen.\nFörval: ⇧⌘C.";
+"OpenTooltip" = "Globalt kortkommando för att öppna appen.\nOm du trycker på huvudtangenten igen medan modifieringstangenterna hålls ned väljs nästa objekt i listan. I det här läget bekräftas valet och popupfönstret stängs när du släpper modifieringstangenterna.\nStandard: ⇧⌘C.";
 "DeleteTooltip" = "Kortkommando för att ta bort historikpost\nFörval: ⌥⌫.";
 "ShowPreview" = "Förhandsvisning:";
 "ShowPreviewTooltip" = "Visa förhandsgranskning med ytterligare information.\nFörval: ⌃Space.";
