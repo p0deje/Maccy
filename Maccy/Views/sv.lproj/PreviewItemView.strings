@@ -1,10 +1,10 @@
-"Application" = "";
-"FirstCopyTime" = "";
-"LastCopyTime" = "";
-"NumberOfCopies" = "";
-"PinKey" = "";
-"UnpinKey" = "";
-"DeleteKey" = "";
+"Application" = "Program:";
+"FirstCopyTime" = "Tid för första kopiering:";
+"LastCopyTime" = "Tid för senaste kopiering:";
+"NumberOfCopies" = "Antal kopior:";
+"PinKey" = "Tryck på {pinKey} för att fästa.";
+"UnpinKey" = "Tryck på {pinKey} för att lossa.";
+"DeleteKey" = "Tryck på {deleteKey} för att radera.";
 "OpenPreview" = "Tryck {previewKey} för att visa förhandsvisningen.";
 "ClosePreview" = "Tryck {previewKey} för att dölja förhandsvisningen.";
 "Dimensions" = "Mått:";
