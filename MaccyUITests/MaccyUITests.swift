@@ -1,9 +1,13 @@
 import ApplicationServices
 import Carbon
-import XCTest
+import AppKit
+import Testing
+import XCUIAutomation
 
 // swiftlint:disable file_length
 // swiftlint:disable type_body_length
+// Swift Testing raw-identifier test names (e.g. `Copy with click`) aren't lowerCamelCase.
+// swiftlint:disable identifier_name
 @MainActor
 private struct HistoryItemQuery {
   let query: XCUIElementQuery
@@ -20,7 +24,7 @@ private struct HistoryItemQuery {
 }
 
 @MainActor
-class MaccyUITests: XCTestCase {
+struct MaccyUITests {
   let app = XCUIApplication()
   let pasteboard = NSPasteboard.general
 
@@ -59,9 +63,7 @@ class MaccyUITests: XCTestCase {
       .compactMap { $0.label.components(separatedBy: ", ").first }
   }
 
-  override func setUp() async throws {
-    try await super.setUp()
-
+  init() {
     try? "Hello world".write(to: file1, atomically: true, encoding: .utf8)
     try? "Hello world".write(to: file2, atomically: true, encoding: .utf8)
 
@@ -76,32 +78,30 @@ class MaccyUITests: XCTestCase {
     copyToClipboard(copy1)
   }
 
-  override func tearDown() async throws {
-    try await super.tearDown()
-
-    app.terminate()
-  }
-
-  func testPopupWithHotkey() throws {
+  @Test
+  func `Popup with hotkey`() throws {
     popUpWithHotkey()
     assertExists(items[copy1])
     assertExists(items[copy2])
   }
 
-  func testCloseWithHotkey() throws {
+  @Test
+  func `Close with hotkey`() throws {
     popUpWithMouse()
     assertExists(items[copy1])
     simulatePopupHotkey()
     assertNotExists(items[copy1])
   }
 
-  func testPopupWithMenubar() {
+  @Test
+  func `Popup with menubar`() {
     popUpWithMouse()
     assertExists(items[copy1])
     assertExists(items[copy2])
   }
 
-  func testNewCopyIsAdded() {
+  @Test
+  func `New copy is added`() {
     popUpWithMouse()
     let copy3 = UUID().uuidString
     copyToClipboard(copy3)
@@ -111,7 +111,8 @@ class MaccyUITests: XCTestCase {
     assertExists(items[copy2])
   }
 
-  func testSearch() {
+  @Test
+  func search() {
     popUpWithMouse()
     search(copy2)
     assertSearchFieldValue(copy2)
@@ -119,7 +120,8 @@ class MaccyUITests: XCTestCase {
     assertNotExists(items[copy1])
   }
 
-  func testSearchFiles() {
+  @Test
+  func `Search files`() {
     copyToClipboard(file2)
     copyToClipboard(file1)
     popUpWithMouse()
@@ -128,14 +130,16 @@ class MaccyUITests: XCTestCase {
     assertNotExists(items[file1.absoluteString.removingPercentEncoding!])
   }
 
-  func testCopyWithClick() {
+  @Test
+  func `Copy with click`() {
     popUpWithMouse()
     scrollIntoViewIfNeeded(items[copy2].firstMatch)
     items[copy2].firstMatch.click()
     assertPasteboardStringEquals(copy2)
   }
 
-  func testCopyWithEnter() {
+  @Test
+  func `Copy with enter`() {
     popUpWithMouse()
     scrollIntoViewIfNeeded(items[copy2].firstMatch)
     hover(items[copy2].firstMatch)
@@ -143,40 +147,42 @@ class MaccyUITests: XCTestCase {
     assertPasteboardStringEquals(copy2)
   }
 
-  func testCopyWithCommandShortcut() {
+  @Test
+  func `Copy with command shortcut`() {
     popUpWithMouse()
     app.typeKey("2", modifierFlags: [.command])
     assertPasteboardStringEquals(copy2)
   }
 
-  func testSearchAndCopyWithCommandShortcut() {
+  @Test
+  func `Search and copy with command shortcut`() {
     popUpWithMouse()
     search(copy2)
     app.typeKey("1", modifierFlags: [.command])
     assertPasteboardStringEquals(copy2)
   }
 
-  func testCopyImage() {
+  @Test
+  func `Copy image`() throws {
     copyToClipboard(image2)
     copyToClipboard(image1)
     popUpWithMouse()
     let allItems = items.allElementsBoundByIndex
-    guard allItems.count > 1 else {
-      XCTFail("Expected at least 2 history items, found \(allItems.count)")
-      return
-    }
+    try #require(allItems.count > 1, "Expected at least 2 history items, found \(allItems.count)")
     scrollIntoViewIfNeeded(allItems[1])
     hoverAndClick(allItems[1])
     assertPasteboardDataCountEquals(image2.tiffRepresentation!.count, forType: .tiff)
   }
 
-  func testOCRRecognizesTextInImage() {
+  @Test
+  func `OCR recognizes text in image`() {
     copyToClipboard(textImage("Lighthouse"))
     popUpWithMouse()
     assertImageFound(bySearching: "lighthouse")
   }
 
-  func testOCRCopiesRecognizedTextFromSidePanel() {
+  @Test
+  func `OCR copies recognized text from side panel`() {
     copyToClipboard(textImage("Lighthouse"))
     popUpWithMouse()
 
@@ -185,22 +191,22 @@ class MaccyUITests: XCTestCase {
     hover(imageItem)
 
     let copyTextButton = app.buttons["Copy extracted text."].firstMatch
-    XCTAssertTrue(copyTextButton.waitForExistence(timeout: 3), "Side panel has no copy extracted text button")
-    expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: copyTextButton)
-    waitForExpectations(timeout: 15)
+    #expect(copyTextButton.waitForExistence(timeout: 3), "Side panel has no copy extracted text button")
+    #expect(copyTextButton.wait(for: \.isEnabled, toEqual: true, timeout: 15))
     copyTextButton.click()
 
     assertExists(items["Lighthouse"])
-    XCTAssertEqual(itemTitles.first, "Lighthouse")
+    #expect(itemTitles.first == "Lighthouse")
     assertPasteboardStringEquals("Lighthouse")
   }
 
-  func testCopyFile() {
+  @Test
+  func `Copy file`() {
     copyToClipboard(file2)
     copyToClipboard(file1)
     popUpWithMouse()
 
-    XCTAssertEqual(Array(itemTitles.prefix(2)), [
+    #expect(Array(itemTitles.prefix(2)) == [
       file1.absoluteString.removingPercentEncoding!,
       file2.absoluteString.removingPercentEncoding!
     ])
@@ -209,36 +215,40 @@ class MaccyUITests: XCTestCase {
     assertPasteboardStringEquals(file2.absoluteString, forType: .fileURL)
   }
 
-  func testCopyRTF() {
+  @Test
+  func `Copy RTF`() {
     copyToClipboard(rtf2, .rtf)
     popUpWithHotkey()
     closePopupByClickingOutside()
     copyToClipboard(rtf1, .rtf)
     popUpWithHotkey()
-    XCTAssertEqual(Array(itemTitles.prefix(2)), ["foo", "bar"])
+    #expect(Array(itemTitles.prefix(2)) == ["foo", "bar"])
     scrollIntoViewIfNeeded(items["bar"].firstMatch)
     hoverAndClick(items["bar"].firstMatch)
-    XCTAssertEqual(pasteboard.data(forType: .rtf), rtf2)
+    #expect(pasteboard.data(forType: .rtf) == rtf2)
   }
 
-  func testCopyHTML() {
+  @Test
+  func `Copy HTML`() {
     copyToClipboard(html2, .html)
     copyToClipboard(html1, .html)
     popUpWithMouse()
-    XCTAssertEqual(Array(itemTitles.prefix(2)), ["foo", "bar"])
+    #expect(Array(itemTitles.prefix(2)) == ["foo", "bar"])
     scrollIntoViewIfNeeded(items["bar"].firstMatch)
     hoverAndClick(items["bar"].firstMatch)
     assertPasteboardDataEquals(html2, forType: .html)
   }
 
-  func testDownArrow() {
+  @Test
+  func `Down arrow`() {
     popUpWithMouse()
     app.typeKey(.downArrow, modifierFlags: [])
     app.typeKey(.enter, modifierFlags: [])
     assertPasteboardStringEquals(copy2)
   }
 
-  func testUpArrow() {
+  @Test
+  func `Up arrow`() {
     popUpWithMouse()
     app.typeKey(.downArrow, modifierFlags: [])
     app.typeKey(.upArrow, modifierFlags: [])
@@ -246,14 +256,16 @@ class MaccyUITests: XCTestCase {
     assertPasteboardStringEquals(copy1)
   }
 
-  func testControlJ() {
+  @Test
+  func `Control J`() {
     popUpWithMouse()
     app.typeKey("j", modifierFlags: [.control])
     app.typeKey(.enter, modifierFlags: [])
     assertPasteboardStringEquals(copy2)
   }
 
-  func testControlK() {
+  @Test
+  func `Control K`() {
     popUpWithMouse()
     app.typeKey("j", modifierFlags: [.control])
     app.typeKey("k", modifierFlags: [.control])
@@ -261,7 +273,8 @@ class MaccyUITests: XCTestCase {
     assertPasteboardStringEquals(copy1)
   }
 
-  func testDeleteEntry() {
+  @Test
+  func `Delete entry`() {
     popUpWithMouse()
     app.typeKey(.delete, modifierFlags: [.option])
     assertNotExists(items[copy1])
@@ -271,7 +284,8 @@ class MaccyUITests: XCTestCase {
     assertNotExists(items[copy1])
   }
 
-  func testDeleteEntryDuringSearch() {
+  @Test
+  func `Delete entry during search`() {
     popUpWithMouse()
     search(copy2)
     app.typeKey(.delete, modifierFlags: [.option])
@@ -282,7 +296,8 @@ class MaccyUITests: XCTestCase {
     assertNotExists(items[copy2])
   }
 
-  func testClear() {
+  @Test
+  func clear() {
     popUpWithMouse()
     scrollIntoViewIfNeeded(items[copy2].firstMatch)
     pin(copy2)
@@ -293,7 +308,8 @@ class MaccyUITests: XCTestCase {
     assertExists(items[copy2])
   }
 
-  func testClearDuringSearch() {
+  @Test
+  func `Clear during search`() {
     popUpWithMouse()
     search(copy2)
     hoverAndClick(app.buttons["Clear"].firstMatch)
@@ -303,7 +319,8 @@ class MaccyUITests: XCTestCase {
     assertNotExists(items[copy2])
   }
 
-  func testClearAll() {
+  @Test
+  func `Clear all`() {
     popUpWithMouse()
     scrollIntoViewIfNeeded(items[copy2].firstMatch)
     pin(copy2)
@@ -316,56 +333,62 @@ class MaccyUITests: XCTestCase {
     assertNotExists(items[copy2])
   }
 
-  func testPin() {
+  @Test
+  func pin() {
     popUpWithMouse()
     scrollIntoViewIfNeeded(items[copy2].firstMatch)
     pin(copy2)
-    XCTAssertEqual(Array(itemTitles.prefix(2)), [copy2, copy1])
+    #expect(Array(itemTitles.prefix(2)) == [copy2, copy1])
 
     app.typeKey(.escape, modifierFlags: [])
     popUpWithMouse()
-    XCTAssertEqual(Array(itemTitles.prefix(2)), [copy2, copy1])
+    #expect(Array(itemTitles.prefix(2)) == [copy2, copy1])
   }
 
-  func testPinDuringSearch() {
+  @Test
+  func `Pin during search`() {
     popUpWithMouse()
     search(copy2)
     scrollIntoViewIfNeeded(items[copy2].firstMatch)
     pin(copy2)
     assertSearchFieldValue("")
-    XCTAssertEqual(Array(itemTitles.prefix(2)), [copy2, copy1])
+    #expect(Array(itemTitles.prefix(2)) == [copy2, copy1])
   }
 
-  func testUnpin() {
+  @Test
+  func unpin() {
     popUpWithMouse()
     scrollIntoViewIfNeeded(items[copy2].firstMatch)
     pin(copy2)
     pin(copy2)
-    XCTAssertEqual(Array(itemTitles.prefix(2)), [copy1, copy2])
+    #expect(Array(itemTitles.prefix(2)) == [copy1, copy2])
   }
 
-  func testReorderPinsByDragging() {
+  @Test
+  func `Reorder pins by dragging`() {
     popUpWithMouse()
     pin(copy1)
     pin(copy2)
-    XCTAssertEqual(Array(itemTitles.prefix(2)), [copy1, copy2])
+    #expect(Array(itemTitles.prefix(2)) == [copy1, copy2])
 
     drag(items[copy2].firstMatch, before: items[copy1].firstMatch)
-    XCTAssertEqual(Array(itemTitles.prefix(2)), [copy2, copy1])
+    #expect(Array(itemTitles.prefix(2)) == [copy2, copy1])
 
     app.typeKey(.escape, modifierFlags: [])
     popUpWithMouse()
-    XCTAssertEqual(Array(itemTitles.prefix(2)), [copy2, copy1])
+    #expect(Array(itemTitles.prefix(2)) == [copy2, copy1])
   }
 
-  func testRemoveLastWordFromSearchWithControlW() {
+  @Test
+  func `Remove last word from search with control W`() {
     popUpWithMouse()
     search("foo bar")
     app.typeKey("w", modifierFlags: [.control])
     assertSearchFieldValue("foo ")
   }
 
-  func testPasteToSearch() {
+  @Test
+  func `Paste to search`() {
     popUpWithMouse()
     app.typeKey("v", modifierFlags: [.command])
     waitForSearch()
@@ -374,7 +397,8 @@ class MaccyUITests: XCTestCase {
     assertNotExists(items[copy2])
   }
 
-  func testDisablesOnOptionClickingMenubarIcon() {
+  @Test
+  func `Disables on option clicking menubar icon`() {
     XCUIElement.perform(withKeyModifiers: .option) {
       clickStatusItem()
     }
@@ -394,7 +418,8 @@ class MaccyUITests: XCTestCase {
     }
   }
 
-  func testDisablesOnlyForNextCopyOnOptionShiftClickingMenubarIcon() {
+  @Test
+  func `Disables only for next copy on option shift clicking menubar icon`() {
     XCUIElement.perform(withKeyModifiers: [.option, .shift]) {
       clickStatusItem()
     }
@@ -409,15 +434,17 @@ class MaccyUITests: XCTestCase {
     assertExists(items[copy4])
   }
 
-  func testCreatesNewCopyOnEnterWhenSearchResultsAreEmpty() {
+  @Test
+  func `Creates new copy on enter when search results are empty`() {
     popUpWithMouse()
     search("foo bar")
     app.typeKey(.return, modifierFlags: [])
-    XCTAssertEqual(pasteboard.string(forType: .string), "foo bar")
+    #expect(pasteboard.string(forType: .string) == "foo bar")
     assertExists(items["foo bar"])
   }
 
-  func testOpenAndClose() throws {
+  @Test
+  func `Open and close`() throws {
     // Simulate the popup hotkey press (Cmd + Shift + C).
     let cDown = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_ANSI_C), keyDown: true)!
     cDown.flags = [.maskCommand, .maskShift]
@@ -453,7 +480,8 @@ class MaccyUITests: XCTestCase {
     assertPopupDismissed()
   }
 
-  func testOpenAndSelectSecondItem() throws {
+  @Test
+  func `Open and select second item`() throws {
     // Simulate the popup hotkey press (Cmd + Shift + C).
     let cDown = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_ANSI_C), keyDown: true)!
     cDown.flags = [.maskCommand, .maskShift]
@@ -477,7 +505,8 @@ class MaccyUITests: XCTestCase {
     assertPasteboardStringEquals(copy2)
   }
 
-  func testOpenAndSelectThirdItem() throws {
+  @Test
+  func `Open and select third item`() throws {
     copyToClipboard(copy3)
 
     // Simulate the popup hotkey press (Cmd + Shift + C).
@@ -505,7 +534,8 @@ class MaccyUITests: XCTestCase {
     assertPasteboardStringEquals(copy2)
   }
 
-  func testOpenAndSelectThirdItemRepeatedPress() throws {
+  @Test
+  func `Open and select third item repeated press`() throws {
     copyToClipboard(copy3)
 
     // Simulate the popup hotkey press (Cmd + Shift + C).
@@ -528,7 +558,8 @@ class MaccyUITests: XCTestCase {
     assertPasteboardStringEquals(copy2)
   }
 
-  func testTogglePopupAndCloseOnClickOutside() {
+  @Test
+  func `Toggle popup and close on click outside`() {
     popUpWithHotkey()
 
     closePopupByClickingOutside()
@@ -601,7 +632,7 @@ class MaccyUITests: XCTestCase {
       .max { ($0.launchDate ?? .distantPast) < ($1.launchDate ?? .distantPast) }?
       .processIdentifier
     guard let pid else {
-      XCTFail("Maccy is not running")
+      Issue.record("Maccy is not running")
       return
     }
 
@@ -613,12 +644,12 @@ class MaccyUITests: XCTestCase {
       statusItem = axStatusItem(of: appElement)
     }
     guard let statusItem else {
-      XCTFail("Maccy has no status item exposed via accessibility")
+      Issue.record("Maccy has no status item exposed via accessibility")
       return
     }
 
     let result = AXUIElementPerformAction(statusItem, kAXPressAction as CFString)
-    XCTAssertEqual(result, .success, "Failed to press status item via accessibility")
+    #expect(result == .success, "Failed to press status item via accessibility")
   }
 
   private func axStatusItem(of appElement: AXUIElement) -> AXUIElement? {
@@ -666,15 +697,11 @@ class MaccyUITests: XCTestCase {
   }
 
   private func waitUntilPoppedUp() {
-    if !app.dialogs.firstMatch.waitForExistence(timeout: 3) {
-      XCTFail("Maccy did not pop up")
-    }
+    #expect(app.dialogs.firstMatch.waitForExistence(timeout: 3), "Maccy did not pop up")
   }
 
   private func assertPopupDismissed() {
-    if !app.dialogs.firstMatch.waitForNonExistence(timeout: 3) {
-      XCTFail("Maccy did not dismiss")
-    }
+    #expect(app.dialogs.firstMatch.waitForNonExistence(timeout: 3), "Maccy did not dismiss")
   }
 
   private func copyToClipboard(_ content: String) {
@@ -713,8 +740,8 @@ class MaccyUITests: XCTestCase {
       app.typeKey("w", modifierFlags: [.control])
       sleep(2)
     }
-    XCTAssertTrue(imageItem.exists, "No image found by searching \"\(text)\"")
-    XCTAssertEqual(items.allElementsBoundByIndex.count, 1)
+    #expect(imageItem.exists, "No image found by searching \"\(text)\"")
+    #expect(items.allElementsBoundByIndex.count == 1)
   }
 
   private func copyToClipboard(_ content: URL) {
@@ -801,70 +828,56 @@ class MaccyUITests: XCTestCase {
   }
 
   private func assertExists(_ element: XCUIElement) {
-    expectation(for: NSPredicate(format: "exists = 1"), evaluatedWith: element)
-    waitForExpectations(timeout: 3)
+    #expect(element.waitForExistence(timeout: 3), "\(element) does not exist")
   }
 
   private func assertNotExists(_ element: XCUIElement) {
-    expectation(for: NSPredicate(format: "exists = 0"), evaluatedWith: element)
-    waitForExpectations(timeout: 3)
+    #expect(element.waitForNonExistence(timeout: 3), "\(element) still exists")
   }
 
   private func assertNotVisible(_ element: XCUIElement) {
-    expectation(
-      for: NSPredicate(format: "(exists = 0) || (isHittable = 0)"), evaluatedWith: element)
-    waitForExpectations(timeout: 3)
+    #expect(waitUntil { !element.exists || !element.isHittable }, "\(element) is still visible")
   }
 
   private func assertPasteboardDataEquals(
     _ expected: Data?, forType: NSPasteboard.PasteboardType = .string
   ) {
-    let predicate = NSPredicate { (object, _) -> Bool in
-      guard let copy = object as? Data else {
-        return false
-      }
-
-      return self.pasteboard.data(forType: forType) == copy
-    }
-    expectation(for: predicate, evaluatedWith: expected)
-    waitForExpectations(timeout: 3)
+    #expect(waitUntil { expected != nil && pasteboard.data(forType: forType) == expected })
   }
 
   private func assertPasteboardDataCountEquals(
     _ expected: Int, forType: NSPasteboard.PasteboardType = .string
   ) {
-    let predicate = NSPredicate { (object, _) -> Bool in
-      guard let count = object as? Int else {
-        return false
-      }
-
-      return self.pasteboard.data(forType: forType)!.count == count
-    }
-    expectation(for: predicate, evaluatedWith: expected)
-    waitForExpectations(timeout: 3)
+    #expect(waitUntil { pasteboard.data(forType: forType)?.count == expected })
   }
 
   private func assertPasteboardStringEquals(_ expected: String?, forType: NSPasteboard.PasteboardType = .string) {
-      let predicate = NSPredicate { (object, _) -> Bool in
-        guard let copy = object as? String else {
-          return false
-        }
-        return self.pasteboard.string(forType: forType) == copy
-      }
-      expectation(for: predicate, evaluatedWith: expected)
-      waitForExpectations(timeout: 3)
-    }
+    #expect(waitUntil { expected != nil && pasteboard.string(forType: forType) == expected })
+  }
 
   private func assertSearchFieldValue(_ string: String) {
-    XCTAssertEqual(app.textFields.firstMatch.value as? String, string)
+    #expect(app.textFields.firstMatch.value as? String == string)
   }
 
   private func confirmClear() {
     let button = app.buttons["confirmation-confirm"].firstMatch
-    expectation(for: NSPredicate(format: "isHittable = 1"), evaluatedWith: button)
-    waitForExpectations(timeout: 3)
+    #expect(button.wait(for: \.isHittable, toEqual: true, timeout: 3))
     button.click()
   }
+
+  // Polls `condition` while spinning the run loop until it holds or `timeout` elapses.
+  // Replaces XCTest's predicate expectations for state that isn't an XCUIElement property.
+  private func waitUntil(timeout: TimeInterval = 3, _ condition: () -> Bool) -> Bool {
+    let deadline = Date.now.addingTimeInterval(timeout)
+    while Date.now < deadline {
+      if condition() {
+        return true
+      }
+      RunLoop.current.run(until: Date.now.addingTimeInterval(0.1))
+    }
+    return condition()
+  }
 }
+// swiftlint:enable identifier_name
 // swiftlint:enable type_body_length
 // swiftlint:enable file_length
