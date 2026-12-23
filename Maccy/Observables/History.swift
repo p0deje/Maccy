@@ -150,7 +150,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   @MainActor
   func insertIntoStorage(_ item: HistoryItem) throws {
-    logger.info("Inserting item with id '\(item.title)'")
+    logger.info("Inserting history item")
     Storage.shared.context.insert(item)
     Storage.shared.context.processPendingChanges()
     try? Storage.shared.context.save()
@@ -158,7 +158,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   @discardableResult
   @MainActor
-  func add(_ item: HistoryItem) -> HistoryItemDecorator {
+  func add(_ item: HistoryItem, fromScreenshot: Bool = false) -> HistoryItemDecorator {
     if #available(macOS 15.0, *) {
       try? History.shared.insertIntoStorage(item)
     } else {
@@ -178,7 +178,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       if !item.fromMaccy {
         item.application = existingHistoryItem.application
       }
-      logger.info("Removing duplicate item '\(item.title)'")
+      logger.info("Removing duplicate history item")
       if let existingDecorator = firstStoredItem(where: { $0.item == existingHistoryItem }) {
         cleanup(existingDecorator)
         allUnpinnedItems.removeAll { $0 == existingDecorator }
@@ -187,7 +187,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
         }
       }
       deleteFromStorage(existingHistoryItem)
-    } else {
+    } else if !fromScreenshot {
       Task {
         Notifier.notify(body: item.title, sound: .write)
       }
@@ -197,7 +197,9 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     // if a duplicate was found as then the size already stayed the same.
     limitHistorySize(to: item.pin == nil ? Defaults[.size] - 1 : Defaults[.size])
 
-    sessionLog[Clipboard.shared.changeCount] = item
+    if !fromScreenshot {
+      sessionLog[Clipboard.shared.changeCount] = item
+    }
 
     let itemDecorator: HistoryItemDecorator
     if let pin = item.pin {

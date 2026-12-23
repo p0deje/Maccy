@@ -61,6 +61,7 @@ struct StorageSettingsPane: View {
 
   @State private var viewModel = ViewModel()
   @State private var storageSize = Storage.shared.size
+  @State private var screenshots = ScreenshotCaptureSession.shared
 
   private let sizeFormatter: NumberFormatter = {
     let formatter = NumberFormatter()
@@ -90,6 +91,18 @@ struct StorageSettingsPane: View {
         Text("SaveDescription", tableName: "StorageSettings")
           .controlSize(.small)
           .foregroundStyle(.gray)
+      }
+
+      Settings.Section(bottomDivider: true, label: { Text("Screenshots") }) {
+        Text("Opt in each launch. Choose a dedicated screenshot folder: every new PNG in it can enter history, including sensitive images.")
+          .controlSize(.small)
+          .foregroundStyle(.secondary)
+        HStack {
+          Button("Choose folder…") { screenshots.chooseFolder() }
+          Button("Stop capture") { screenshots.stop() }
+            .disabled(!screenshots.isActive)
+        }
+        Text(screenshots.status).controlSize(.small)
       }
 
       Settings.Section(label: { Text("Size", tableName: "StorageSettings") }) {
