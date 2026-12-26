@@ -368,6 +368,19 @@ extension SharedStateTests {
       #expect(!history.items.contains(items[5]))
     }
 
+    @Test("Max size is lowered before loading")
+    func maxSizeIsLoweredBeforeLoading() async throws {
+      for index in 0..<10 {
+        history.add(historyItem(String(index)))
+      }
+
+      Defaults[.size] = 3
+      try await history.load()
+
+      #expect(history.items.toArray().map(\.title) == ["9", "8", "7"])
+      try assertStorageCounts(items: 3, contents: 3)
+    }
+
     @Test("Re-adding bottom-most pinned item at full capacity")
     func readdingBottomMostPinnedItemAtFullCapacity() {
       // Regression test for a crash when re-copying (invoking) the bottom-most
