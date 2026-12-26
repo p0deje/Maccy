@@ -144,7 +144,32 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   @MainActor
   private func limitHistorySize(to maxSize: Int) {
     if allUnpinnedItems.count >= maxSize {
-      allUnpinnedItems[maxSize...].forEach(delete)
+      trim(Array(allUnpinnedItems[maxSize...]))
+    }
+  }
+
+  // Saves once for all items: saving after each one freezes the app when there are many.
+  @MainActor
+  private func trim(_ items: [HistoryItemDecorator]) {
+    guard !items.isEmpty else { return }
+
+    let ids = Set(items.map(\.id))
+    let models = Set(items.map(\.item))
+    items.forEach(cleanup)
+    sessionLog.removeValues { models.contains($0) }
+
+    withLogging("Trimming \(items.count) history items") {
+      items.forEach { deleteFromStorage($0.item) }
+      Storage.shared.context.processPendingChanges()
+      try? Storage.shared.context.save()
+    }
+
+    allUnpinnedItems.removeAll { ids.contains($0.id) }
+    filteredUnpinnedItems.removeAll { ids.contains($0.id) }
+
+    updateUnpinnedShortcuts()
+    Task {
+      AppState.shared.popup.needsResize = true
     }
   }
 
