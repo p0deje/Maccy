@@ -228,6 +228,42 @@ extension SharedStateTests {
       try assertStorageCounts(items: 1, contents: 1)
     }
 
+    @Test("Clearing keeps an item pinned just before")
+    func clearingKeepsJustPinnedItem() throws {
+      let pinned = history.add(historyItem("foo"))
+      history.togglePin(pinned)
+
+      history.clear()
+
+      #expect(history.items.toArray() == [pinned])
+      try assertStorageCounts(items: 1, contents: 1)
+    }
+
+    @Test("Clearing keeps a pinned item copied again just before")
+    func clearingKeepsJustCopiedPinnedItem() throws {
+      history.togglePin(history.add(historyItem("foo")))
+      try Storage.shared.context.save()
+      let copiedAgain = history.add(historyItem("foo"))
+
+      history.clear()
+
+      #expect(history.items.toArray() == [copiedAgain])
+      try assertStorageCounts(items: 1, contents: 1)
+    }
+
+    @Test("Clearing removes an item unpinned just before")
+    func clearingRemovesJustUnpinnedItem() throws {
+      let item = history.add(historyItem("foo"))
+      history.togglePin(item)
+      try Storage.shared.context.save()
+      history.togglePin(item)
+
+      history.clear()
+
+      #expect(history.items.toArray() == [])
+      try assertStorageCounts(items: 0, contents: 0)
+    }
+
     @Test("Clearing all")
     func clearingAll() throws {
       history.add(historyItem("foo"))

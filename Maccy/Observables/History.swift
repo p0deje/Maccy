@@ -242,6 +242,8 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       filteredUnpinnedItems.removeAll()
       sessionLog.removeValues { $0.pin == nil }
 
+      // Bulk deletion goes by the pins in the store, so save the latest ones first.
+      try? Storage.shared.context.save()
       try? Storage.shared.context.transaction {
         try? Storage.shared.context.delete(
           model: HistoryItem.self,
