@@ -5,7 +5,17 @@ import SwiftUI
 struct PreviewItemView: View {
   private static let largeTextThreshold = 1_000
 
+  @Environment(AppState.self) private var appState
+
   var item: HistoryItemDecorator
+
+  // Images are decoded for the width of the preview, not of the screen. It's rounded up
+  // to stay sharp, and to not decode again on every step while the preview is being resized.
+  private var imageMaxWidth: CGFloat {
+    let step: CGFloat = 400
+    let width = max(appState.preview.slideoutWidth, appState.preview.slideoutResizeWidth)
+    return (width / step).rounded(.up) * step
+  }
 
   @ViewBuilder
   func previewImage(content: () -> some View) -> some View {
@@ -17,8 +27,8 @@ struct PreviewItemView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       if item.hasImage {
-        AsyncView<NSImage?, _, _>(id: item.id) {
-          return await item.asyncGetPreviewImage()
+        AsyncView<NSImage?, _, _>(id: [AnyHashable(item.id), AnyHashable(imageMaxWidth)]) {
+          return await item.asyncGetPreviewImage(maxWidth: imageMaxWidth)
         } content: { image in
           if let image = image {
             previewImage {
@@ -82,10 +92,10 @@ struct PreviewItemView: View {
         }
       }
 
-      if item.hasImage, let image = item.item.image {
+      if let size = item.imagePixelSize {
         HStack(spacing: 3) {
           Text("Dimensions", tableName: "PreviewItemView")
-          Text("\(Int(image.pixelSize.width))×\(Int(image.pixelSize.height))")
+          Text("\(Int(size.width))×\(Int(size.height))")
         }
       }
 

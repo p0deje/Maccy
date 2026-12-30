@@ -41,17 +41,21 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
     return url.deletingPathExtension().lastPathComponent
   }
 
-  var hasImage: Bool { item.image != nil }
+  var hasImage: Bool { imagePixelSize != nil }
   var hasFileURLs: Bool { !item.fileURLs.isEmpty }
   var hasPlainText: Bool { item.text != nil }
   var hasRichText: Bool { item.rtf != nil || item.html != nil }
 
-  var previewImageGenerationTask: Task<(), Error>?
   var thumbnailImageGenerationTask: Task<(), Error>?
-  var previewImage: NSImage?
   private(set) var previewText = SizedString("")
   var thumbnailImage: NSImage?
   var applicationImage: ApplicationImage
+
+  // Only the size is kept, the image itself is released right away.
+  @ObservationIgnored
+  private(set) lazy var imagePixelSize: NSSize? = autoreleasepool {
+    item.image?.pixelSize
+  }
 
   @ObservationIgnored
   private(set) lazy var imageSize: String? = item.imageData.map {
@@ -83,8 +87,7 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   // Describe the complete item independently of its potentially truncated visual content.
   var accessibilityLabel: String {
     var parts: [String] = []
-    if hasImage, let image = item.image {
-      let size = image.pixelSize
+    if let size = imagePixelSize {
       parts.append(
         String(
           format: NSLocalizedString("history_item_image_accessibility_label_no_app", comment: ""),
@@ -126,7 +129,7 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
 
   @MainActor
   func ensureThumbnailImage() {
-    guard item.image != nil else {
+    guard let source = item.imageSource else {
       return
     }
     guard thumbnailImage == nil else {
@@ -136,67 +139,36 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
       return
     }
     thumbnailImageGenerationTask = Task { [weak self] in
-      self?.generateThumbnailImage()
+      let image = await Self.downsample(source, fitting: Self.thumbnailImageSize)
+      try Task.checkCancellation()
+      self?.thumbnailImage = image
+      self?.thumbnailImageGenerationTask = nil
     }
   }
 
+  // Previews are large, so only the view displaying one should hold it.
   @MainActor
-  func ensurePreviewImage() {
-    guard item.image != nil else {
-      return
+  func asyncGetPreviewImage(maxWidth: CGFloat) async -> NSImage? {
+    guard let source = item.imageSource else {
+      return nil
     }
-    guard previewImage == nil else {
-      return
-    }
-    guard previewImageGenerationTask == nil else {
-      return
-    }
-    previewImageGenerationTask = Task { [weak self] in
-      self?.generatePreviewImage()
-    }
-  }
 
-  @MainActor
-  func asyncGetPreviewImage() async -> NSImage? {
-    if let image = previewImage {
-      return image
-    }
-    ensurePreviewImage()
-    _ = await previewImageGenerationTask?.result
-    return previewImage
+    return await Self.downsample(
+      source, fitting: NSSize(width: maxWidth, height: Self.previewImageSize.height)
+    )
   }
 
   @MainActor
   func cleanupImages() {
     thumbnailImageGenerationTask?.cancel()
-    previewImageGenerationTask?.cancel()
-    thumbnailImage?.recache()
-    previewImage?.recache()
+    thumbnailImageGenerationTask = nil
     thumbnailImage = nil
-    previewImage = nil
-    item.clearDecodedImageCache()
   }
 
-  @MainActor
-  private func generateThumbnailImage() {
-    guard let image = item.image else {
-      return
-    }
-    thumbnailImage = image.resized(to: HistoryItemDecorator.thumbnailImageSize)
-  }
-
-  @MainActor
-  private func generatePreviewImage() {
-    guard let image = item.image else {
-      return
-    }
-    previewImage = image.resized(to: HistoryItemDecorator.previewImageSize)
-  }
-
-  @MainActor
-  func sizeImages() {
-    generatePreviewImage()
-    generateThumbnailImage()
+  private static func downsample(_ source: ContentSource, fitting size: NSSize) async -> NSImage? {
+    // The popup can move between screens, so stay sharp on all of them.
+    let scale = NSScreen.screens.map(\.backingScaleFactor).max() ?? 2
+    return await ImageDownsampler.shared.image(from: source, fitting: size, scale: scale)
   }
 
   func highlight(_ query: String, _ ranges: [Range<String.Index>]) {
