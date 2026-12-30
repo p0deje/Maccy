@@ -1,6 +1,7 @@
 import AppKit
 import Testing
 import Defaults
+import UniformTypeIdentifiers
 @testable import Maccy
 
 extension SharedStateTests {
@@ -36,7 +37,7 @@ extension SharedStateTests {
       let title = "foo"
       let itemDecorator = historyItemDecorator(title)
       #expect(itemDecorator.title == title)
-      #expect(itemDecorator.previewImage == nil)
+      #expect(!itemDecorator.hasImage)
       #expect(itemDecorator.thumbnailImage == nil)
     }
 
@@ -48,7 +49,7 @@ extension SharedStateTests {
       )
       let itemDecorator = historyItemDecorator(rtf, .rtf)
       #expect(itemDecorator.title == "foo")
-      #expect(itemDecorator.previewImage == nil)
+      #expect(!itemDecorator.hasImage)
       #expect(itemDecorator.thumbnailImage == nil)
     }
 
@@ -57,26 +58,76 @@ extension SharedStateTests {
       let html = "<a href='#'>foo</a>".data(using: .utf8)
       let itemDecorator = historyItemDecorator(html, .html)
       #expect(itemDecorator.title == "foo")
-      #expect(itemDecorator.previewImage == nil)
+      #expect(!itemDecorator.hasImage)
       #expect(itemDecorator.thumbnailImage == nil)
     }
 
     @Test("Image")
-    func image() throws {
+    func image() async throws {
       let image = try #require(NSImage(named: "StatusBarMenuImage"))
       let itemDecorator = historyItemDecorator(image)
-      itemDecorator.sizeImages()
+      itemDecorator.ensureThumbnailImage()
+      try await itemDecorator.thumbnailImageGenerationTask?.value
       #expect(itemDecorator.title == "")
-      #expect(try #require(itemDecorator.previewImage).size == image.size)
+      #expect(itemDecorator.hasImage)
+      #expect(try #require(await itemDecorator.asyncGetPreviewImage(maxWidth: 400)).size == image.size)
       #expect(try #require(itemDecorator.thumbnailImage).size == image.size)
+    }
+
+    @Test("Image thumbnail is generated again after a cleanup")
+    func imageAfterCleanup() async throws {
+      let itemDecorator = historyItemDecorator(try #require(NSImage(named: "NSApplicationIcon")))
+      itemDecorator.ensureThumbnailImage()
+      itemDecorator.cleanupImages()
+      #expect(itemDecorator.thumbnailImage == nil)
+      itemDecorator.ensureThumbnailImage()
+      try await itemDecorator.thumbnailImageGenerationTask?.value
+      #expect(itemDecorator.thumbnailImage != nil)
+    }
+
+    // Photos are often stored sideways and rotated by metadata, screenshots have 2 pixels per point.
+    @Test("Image orientation and resolution", arguments: [NSBitmapImageRep.FileType.jpeg, .tiff, .png])
+    func imageOrientationAndResolution(fileType: NSBitmapImageRep.FileType) async throws {
+      let bitmap = try #require(NSBitmapImageRep(
+        bitmapDataPlanes: nil, pixelsWide: 400, pixelsHigh: 200, bitsPerSample: 8, samplesPerPixel: 3,
+        hasAlpha: false, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+      ))
+      let types: [NSBitmapImageRep.FileType: (UTType, NSPasteboard.PasteboardType)] = [
+        .jpeg: (.jpeg, .jpeg), .tiff: (.tiff, .tiff), .png: (.png, .png)
+      ]
+      let (imageType, pasteboardType) = try #require(types[fileType])
+      let data = NSMutableData()
+      let destination = try #require(
+        CGImageDestinationCreateWithData(data, imageType.identifier as CFString, 1, nil)
+      )
+      CGImageDestinationAddImage(destination, try #require(bitmap.cgImage), [
+        kCGImagePropertyOrientation: 6,
+        kCGImagePropertyDPIWidth: 144,
+        kCGImagePropertyDPIHeight: 144
+      ] as CFDictionary)
+      #expect(CGImageDestinationFinalize(destination))
+
+      let expected = try #require(NSImage(data: data as Data))
+      let itemDecorator = historyItemDecorator(data as Data, pasteboardType)
+      itemDecorator.ensureThumbnailImage()
+      try await itemDecorator.thumbnailImageGenerationTask?.value
+      let thumbnail = try #require(itemDecorator.thumbnailImage)
+      let pixels = try #require(thumbnail.cgImage(forProposedRect: nil, context: nil, hints: nil))
+      let ratio = expected.size.width / expected.size.height
+
+      #expect(itemDecorator.imagePixelSize == expected.pixelSize)
+      #expect(thumbnail.size.height == 40)
+      #expect(abs(thumbnail.size.width - 40 * ratio) < 0.01)
+      #expect(abs(CGFloat(pixels.width) / CGFloat(pixels.height) - ratio) < 0.05)
     }
 
     // We also need to add test for image with width bigger than max width.
     @Test("Image with height bigger than max height")
-    func imageWithHeightBiggerThanMaxHeight() throws {
+    func imageWithHeightBiggerThanMaxHeight() async throws {
       let image = try #require(NSImage(named: "NSApplicationIcon"))
       let itemDecorator = historyItemDecorator(image)
-      itemDecorator.sizeImages()
+      itemDecorator.ensureThumbnailImage()
+      try await itemDecorator.thumbnailImageGenerationTask?.value
       #expect(try #require(itemDecorator.thumbnailImage).size == NSSize(width: 40, height: 40))
     }
 
@@ -85,7 +136,7 @@ extension SharedStateTests {
       let url = URL(fileURLWithPath: path)
       let itemDecorator = historyItemDecorator(url)
       #expect(itemDecorator.title == "file://\(path)")
-      #expect(itemDecorator.previewImage == nil)
+      #expect(!itemDecorator.hasImage)
       #expect(itemDecorator.thumbnailImage == nil)
     }
 
@@ -93,7 +144,7 @@ extension SharedStateTests {
     func itemWithoutData() {
       let itemDecorator = historyItemDecorator(nil)
       #expect(itemDecorator.title == "")
-      #expect(itemDecorator.previewImage == nil)
+      #expect(!itemDecorator.hasImage)
       #expect(itemDecorator.thumbnailImage == nil)
     }
 

@@ -84,8 +84,6 @@ class HistoryItem {
   @Relationship(deleteRule: .cascade, inverse: \HistoryItemContent.item)
   var contents: [HistoryItemContent] = []
 
-  @Transient private var cachedDecodedImage: NSImage?
-
   init(contents: [HistoryItemContent] = []) {
     self.firstCopiedAt = firstCopiedAt
     self.lastCopiedAt = lastCopiedAt
@@ -98,20 +96,19 @@ class HistoryItem {
         !Self.transientTypes.contains(content.type)
       }
       .allSatisfy { content in
-        contents.contains(where: { $0.type == content.type && $0.value == content.value })
+        contents.contains(where: { $0.type == content.type && $0.hasSameValue(as: content) })
       }
   }
 
   @MainActor
   func generateTitle() -> String {
-    let pasteboardImageData = contentData(Self.imageTypes)
-    let universalClipboardImageURL = universalClipboardImage ? fileURLs.first : nil
-    guard pasteboardImageData == nil && universalClipboardImageURL == nil else {
+    guard imageSource == nil else {
       Task {
-        if let recognizedText = await Self.recognizeText(
-          imageData: pasteboardImageData,
-          fileURL: universalClipboardImageURL
-        ) {
+        // The item has been stored by now, so that a large image is only referenced
+        // instead of being kept in memory while it waits for its turn.
+        guard modelContext != nil, !isDeleted, let imageSource else { return }
+
+        if let recognizedText = await Self.recognizeText(imageSource) {
           self.title = recognizedText
         }
       }
@@ -174,27 +171,15 @@ class HistoryItem {
     return NSAttributedString(html: data, documentAttributes: nil)
   }
 
-  var imageData: Data? {
-    var data: Data?
-    data = contentData(Self.imageTypes)
-    if data == nil, universalClipboardImage, let url = fileURLs.first {
-      data = try? Data(contentsOf: url)
+  var imageData: Data? { imageSource?.load() }
+  var imageSource: ContentSource? {
+    if let source = content(Self.imageTypes)?.source {
+      return source
     }
 
-    return data
+    return universalClipboardImage ? fileURLs.first.map { .file($0) } : nil
   }
-
-  var image: NSImage? {
-    if let img = cachedDecodedImage {
-      return img
-    }
-    guard let data = imageData else {
-      return nil
-    }
-
-    cachedDecodedImage = NSImage(data: data)
-    return cachedDecodedImage
-  }
+  var image: NSImage? { imageData.flatMap { NSImage(data: $0) } }
 
   var rtfData: Data? { contentData([.rtf]) }
   var rtf: NSAttributedString? {
@@ -203,11 +188,6 @@ class HistoryItem {
     }
 
     return NSAttributedString(rtf: data, documentAttributes: nil)
-  }
-
-  func clearDecodedImageCache() {
-    cachedDecodedImage?.recache()
-    cachedDecodedImage = nil
   }
 
   var text: String? {
@@ -232,15 +212,17 @@ class HistoryItem {
 
   private var universalClipboardImage: Bool { universalClipboard && fileURLs.first?.pathExtension == "jpeg" }
   private var universalClipboardText: Bool {
-    universalClipboard && contentData([.html, .tiff, .png, .jpeg, .rtf, .string, .heic]) != nil
+    universalClipboard && content([.html, .tiff, .png, .jpeg, .rtf, .string, .heic])?.hasValue == true
+  }
+
+  private func content(_ types: [NSPasteboard.PasteboardType]) -> HistoryItemContent? {
+    contents.first(where: { content in
+      return types.contains(NSPasteboard.PasteboardType(content.type))
+    })
   }
 
   private func contentData(_ types: [NSPasteboard.PasteboardType]) -> Data? {
-    let content = contents.first(where: { content in
-      return types.contains(NSPasteboard.PasteboardType(content.type))
-    })
-
-    return content?.value
+    content(types)?.value
   }
 
   private func allContentData(_ types: [NSPasteboard.PasteboardType]) -> [Data] {
@@ -251,21 +233,22 @@ class HistoryItem {
 
   nonisolated private static let textRecognitionQueue = DispatchQueue(
     label: "org.p0deje.Maccy.textRecognition",
-    qos: .utility
+    qos: .utility,
+    autoreleaseFrequency: .workItem
   )
 
   /// Runs OCR on a dedicated queue so the blocking Vision call never occupies
   /// a thread of Swift's cooperative pool or the main thread.
-  nonisolated private static func recognizeText(imageData: Data?, fileURL: URL?) async -> String? {
+  nonisolated private static func recognizeText(_ source: ContentSource) async -> String? {
     await withCheckedContinuation { continuation in
       textRecognitionQueue.async {
-        continuation.resume(returning: performTextRecognition(imageData: imageData, fileURL: fileURL))
+        continuation.resume(returning: performTextRecognition(source))
       }
     }
   }
 
-  nonisolated private static func performTextRecognition(imageData: Data?, fileURL: URL?) -> String? {
-    guard let data = imageData ?? fileURL.flatMap({ try? Data(contentsOf: $0) }) else {
+  nonisolated private static func performTextRecognition(_ source: ContentSource) -> String? {
+    guard let data = source.load() else {
       return nil
     }
 

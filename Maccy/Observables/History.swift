@@ -151,6 +151,13 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   @MainActor
   func insertIntoStorage(_ item: HistoryItem) throws {
     logger.info("Inserting item with id '\(item.title)'")
+    for content in item.contents {
+      do {
+        try content.moveLargeValueToPayload(in: Storage.shared.container)
+      } catch {
+        logger.error("Failed to store payload: \(String(reflecting: error))")
+      }
+    }
     Storage.shared.context.insert(item)
     Storage.shared.context.processPendingChanges()
     try? Storage.shared.context.save()
@@ -253,7 +260,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
         )
       }
       Storage.shared.context.processPendingChanges()
-      try? Storage.shared.context.save()
+      Storage.shared.removeUnusedPayloads()
     }
 
     Clipboard.shared.clear()
@@ -289,7 +296,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
         logger.error("Failed to clear storage: \(String(reflecting: error))")
       }
       Storage.shared.context.processPendingChanges()
-      try? Storage.shared.context.save()
+      Storage.shared.removeUnusedPayloads()
     }
 
     Clipboard.shared.clear()
@@ -338,6 +345,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   @MainActor
   private func deleteContents(of item: HistoryItem) {
     item.contents.forEach(Storage.shared.context.delete)
+    Storage.shared.scheduleUnusedPayloadsRemoval()
   }
 
   @MainActor
@@ -566,7 +574,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   @MainActor
   private func updateTitlesForSpecialSymbols() {
-    for item in items where item.item.imageData == nil {
+    for item in items where item.item.imageSource == nil {
       updateTitle(item: item, title: item.item.generateTitle())
     }
   }
