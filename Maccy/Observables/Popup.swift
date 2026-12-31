@@ -208,11 +208,14 @@ class Popup {
       return false
     }
 
-    return modifiers.intersection(.deviceIndependentFlagsMask) ==
+    return modifiers.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock) ==
       shortcut.modifiers.intersection(.deviceIndependentFlagsMask)
   }
 
   private func allModifiersReleased(_ event: NSEvent) -> Bool {
-    return event.modifierFlags.isDisjoint(with: .deviceIndependentFlagsMask)
+    return event.modifierFlags
+      .intersection(.deviceIndependentFlagsMask)
+      .subtracting(.capsLock)
+      .isEmpty
   }
 }
