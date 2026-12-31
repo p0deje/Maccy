@@ -4,6 +4,8 @@
 "CheckNow" = "检查更新";
 "Open" = "打开：";
 "OpenTooltip" = "用于打开应用的全局快捷键。\n按住修饰键并重复按主键，可依次选择列表中的下一项。在此模式下，松开修饰键即可确认选择并关闭弹出窗口。\n默认： ⇧⌘C。";
+"IgnoreNextCopy" = "忽略下一次复制：";
+"IgnoreNextCopyTooltip" = "无需打开 Maccy 即可忽略下一次复制。再次按下快捷键可取消。";
 "Pin" = "置顶：";
 "PinTooltip" = "置顶历史记录项的快捷键。\n默认：⌥P。";
 "Delete" = "删除：";

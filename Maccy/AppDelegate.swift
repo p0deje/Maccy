@@ -109,6 +109,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   func applicationDidFinishLaunching(_ aNotification: Notification) {
     migrateUserDefaults()
     disableUnusedGlobalHotkeys()
+    KeyboardShortcuts.onKeyUp(for: .ignoreNextCopy, action: Clipboard.shared.toggleIgnoreNextCopy)
 
     panel = FloatingPanel(
       contentRect: NSRect(origin: .zero, size: Defaults[.windowSize]),
@@ -189,10 +190,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       .intersection(.deviceIndependentFlagsMask)
 
     if modifierFlags.contains(.option) {
-      Defaults[.ignoreEvents].toggle()
-
       if modifierFlags.contains(.shift) {
-        Defaults[.ignoreOnlyNextEvent] = Defaults[.ignoreEvents]
+        Clipboard.shared.toggleIgnoreNextCopy()
+      } else {
+        Defaults[.ignoreOnlyNextEvent] = false
+        Defaults[.ignoreEvents].toggle()
       }
 
       return

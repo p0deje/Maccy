@@ -70,6 +70,7 @@ class MaccyUITests: XCTestCase {
     setKeyboardShortcut("pin", keyCode: kVK_ANSI_P, modifiers: optionKey)
     setKeyboardShortcut("delete", keyCode: kVK_Delete, modifiers: optionKey)
     setKeyboardShortcut("togglePreview", keyCode: kVK_Space, modifiers: controlKey)
+    setKeyboardShortcut("ignoreNextCopy", keyCode: kVK_ANSI_I, modifiers: cmdKey | optionKey | controlKey)
     app.launch()
 
     copyToClipboard(copy2)
@@ -407,6 +408,21 @@ class MaccyUITests: XCTestCase {
     popUpWithMouse()
     assertNotExists(items[copy3])
     assertExists(items[copy4])
+  }
+
+  func testIgnoreNextCopyShortcut() throws {
+    for keyDown in [true, false] {
+      let event = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_ANSI_I), keyDown: keyDown))
+      event.flags = [.maskCommand, .maskAlternate, .maskControl]
+      event.post(tap: .cghidEventTap)
+    }
+    let copy4 = UUID().uuidString
+    copyToClipboard(copy3)
+    copyToClipboard(copy4)
+
+    popUpWithHotkey()
+    assertExists(items[copy4])
+    assertNotExists(items[copy3])
   }
 
   func testCreatesNewCopyOnEnterWhenSearchResultsAreEmpty() {

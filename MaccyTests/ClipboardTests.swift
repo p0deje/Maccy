@@ -120,6 +120,24 @@ extension SharedStateTests {
       #expect(!Defaults[.ignoreOnlyNextEvent])
     }
 
+    @Test("Ignoring the next copy preserves an existing pause")
+    func ignoreNextCopyWhilePaused() {
+      Defaults[.ignoreEvents] = true
+      clipboard.toggleIgnoreNextCopy()
+      #expect(Defaults[.ignoreEvents])
+      #expect(!Defaults[.ignoreOnlyNextEvent])
+    }
+
+    @Test("Pressing the shortcut twice cancels the pending skip")
+    func cancelIgnoreNextCopy() {
+      clipboard.toggleIgnoreNextCopy()
+      #expect(Defaults[.ignoreEvents])
+      #expect(Defaults[.ignoreOnlyNextEvent])
+      clipboard.toggleIgnoreNextCopy()
+      #expect(!Defaults[.ignoreEvents])
+      #expect(!Defaults[.ignoreOnlyNextEvent])
+    }
+
     @Test("Ignore application")
     func ignoreApplication() async throws {
       Defaults[.ignoredApps] = [try frontmostAppBundleIdentifier()]
