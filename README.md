@@ -31,6 +31,7 @@ Looking for a Linux version? Try [Laccy](https://github.com/mlkonrad/laccy), a c
   * [When assigning a hotkey to open Maccy, it says that this hotkey is already used in some system setting.](#when-assigning-a-hotkey-to-open-maccy-it-says-that-this-hotkey-is-already-used-in-some-system-setting)
   * [How to restore hidden footer?](#how-to-restore-hidden-footer)
   * [How to ignore copies from Universal Clipboard?](#how-to-ignore-copies-from-universal-clipboard)
+  * [Why does Maccy save passwords copied from a browser extension?](#why-does-maccy-save-passwords-copied-from-a-browser-extension)
   * [My keyboard shortcut stopped working in password fields. How do I fix this?](#my-keyboard-shortcut-stopped-working-in-password-fields-how-do-i-fix-this)
 * [Translations](#translations)
 * [Motivation](#motivation)
@@ -148,6 +149,19 @@ defaults write org.p0deje.Maccy showFooter 1
 
 1. Open Preferences -> Ignore -> Pasteboard Types.
 2. Add `com.apple.is-remote-clipboard`.
+
+### Why does Maccy save passwords copied from a browser extension?
+
+A password manager's browser extension may copy a password as ordinary text without
+marking it as [confidential](#ignore-custom-copy-types). Maccy then sees a copy from
+the browser, so ignoring the password manager's desktop app won't exclude it.
+
+* To [skip the next copy](#ignore-copied-items), hold <kbd>OPTION (⌥)</kbd> + <kbd>SHIFT (⇧)</kbd> and click the Maccy menu bar icon before copying.
+* To ignore all copies from the browser, add it under **Preferences → Ignore → Applications**.
+  If **Ignore all applications except listed** is on, remove the browser from the list instead.
+
+**Ignore → Regular expressions** matches the copied text. A pattern can match a known
+format, but it can't reliably distinguish passwords from other text.
 
 ### My keyboard shortcut stopped working in password fields. How do I fix this?
 
