@@ -66,6 +66,14 @@ class Clipboard {
     start()
   }
 
+  func toggleIgnoreNextCopy() {
+    // A one-time skip should never resume a manually paused clipboard.
+    guard !Defaults[.ignoreEvents] || Defaults[.ignoreOnlyNextEvent] else { return }
+
+    Defaults[.ignoreEvents].toggle()
+    Defaults[.ignoreOnlyNextEvent] = Defaults[.ignoreEvents]
+  }
+
   func isPersistable(_ type: NSPasteboard.PasteboardType) -> Bool {
     return !unpersistableTypes.contains(type) &&
              !type.rawValue.hasPrefix(microsoftSourcePrefix) &&

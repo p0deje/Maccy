@@ -18,6 +18,10 @@ struct GeneralSettingsPane: View {
   @State private var updater = SoftwareUpdater()
 
   var body: some View {
+    let ignoreNextCopy = Text(LocalizedStringResource(
+      "IgnoreNextCopy", defaultValue: "Ignore next copy:", table: "GeneralSettings"
+    ))
+
     Settings.Container(contentWidth: 450) {
       Settings.Section(title: "", bottomDivider: true) {
         LaunchAtLogin.Toggle {
@@ -44,6 +48,16 @@ struct GeneralSettingsPane: View {
         })
           .help(Text("OpenTooltip", tableName: "GeneralSettings"))
           .accessibilityLabel(Text("Open", tableName: "GeneralSettings"))
+      }
+
+      Settings.Section(label: { ignoreNextCopy }) {
+        KeyboardShortcuts.Recorder(for: .ignoreNextCopy)
+          .help(Text(LocalizedStringResource(
+            "IgnoreNextCopyTooltip",
+            defaultValue: "Skip the next copy without opening Maccy. Press again to cancel.",
+            table: "GeneralSettings"
+          )))
+          .accessibilityLabel(ignoreNextCopy)
       }
 
       Settings.Section(label: { Text("Pin", tableName: "GeneralSettings") }) {
