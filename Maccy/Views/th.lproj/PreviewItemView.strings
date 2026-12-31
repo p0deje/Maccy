@@ -3,7 +3,7 @@
 "LastCopyTime" = "เวลาคัดลอกสุดท้าย:";
 "NumberOfCopies" = "จำนวนการคัดลอก:";
 "PinKey" = "กด {pinKey} เพื่อปักหมุด";
-"UnpinKey" = "กด {pinKy} เพื่อลบเข็มกลัด";
+"UnpinKey" = "กด {pinKey} เพื่อเลิกปักหมุด";
 "DeleteKey" = "กด {deleteKey} เพื่อลบ";
 "OpenPreview" = "กด {previewKey} เพื่อแสดงตัวอย่าง";
 "ClosePreview" = "กด {previewKey} เพื่อซ่อนตัวอย่าง";
