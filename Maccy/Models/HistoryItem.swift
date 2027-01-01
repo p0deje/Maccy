@@ -131,7 +131,7 @@ class HistoryItem {
         title = title.replacingOccurrences(of: " ", with: "·", range: range)
       }
       title = title
-        .replacingOccurrences(of: "\n", with: "⏎")
+        .replacingOccurrences(of: #"\R"#, with: "⏎", options: .regularExpression)
         .replacingOccurrences(of: "\t", with: "⇥")
     } else {
       title = title.trimmingCharacters(in: .whitespacesAndNewlines)
