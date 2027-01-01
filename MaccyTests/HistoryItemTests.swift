@@ -23,6 +23,8 @@ private let stringTitleCases: [(input: String, title: String)] = [
   ("foo", "foo"),
   ("   foo bar   ", "···foo bar···"),
   ("\nfoo\nbar\n", "⏎foo⏎bar⏎"),
+  ("foo\r\nbar\r\n", "foo⏎bar⏎"),
+  ("foo\rbar\u{2028}baz\u{2029}", "foo⏎bar⏎baz⏎"),
   ("\tfoo\tbar\t", "⇥foo⇥bar⇥")
 ]
 
