@@ -94,6 +94,41 @@ extension SharedStateTests {
       #expect(copies.count == 1)
     }
 
+    @Test("Does not ignore image with empty string and image-only HTML")
+    func doesNotIgnoreImageWithEmptyStringAndImageOnlyHTML() async throws {
+      let html = #"<meta charset="utf-8"><img src="https://192.0.2.1/x.png">"#
+      let copies = try await waitForCopies(after: {
+        pasteboard.declareTypes([.string, .tiff, .html], owner: nil)
+        pasteboard.setString("", forType: .string)
+        pasteboard.setData(image.tiffRepresentation!, forType: .tiff)
+        pasteboard.setString(html, forType: .html)
+      })
+      let copied = try #require(copies.first)
+      #expect(copies.count == 1)
+      #expect(copied.imageData != nil)
+      #expect(copied.htmlData != nil)
+    }
+
+    @Test("Ignores empty string with whitespace-only HTML")
+    func ignoresEmptyStringWithWhitespaceOnlyHTML() async throws {
+      let copies = try await waitForCopies(expectingCopy: false, after: {
+        pasteboard.declareTypes([.string, .html], owner: nil)
+        pasteboard.setString("", forType: .string)
+        pasteboard.setString("<p>   \n\t  </p>", forType: .html)
+      })
+      #expect(copies.isEmpty)
+    }
+
+    @Test("Does not ignore empty string with non-empty HTML")
+    func doesNotIgnoreEmptyStringWithNonEmptyHTML() async throws {
+      let copies = try await waitForCopies(after: {
+        pasteboard.declareTypes([.string, .html], owner: nil)
+        pasteboard.setString("", forType: .string)
+        pasteboard.setString("<p>hello</p>", forType: .html)
+      })
+      #expect(copies.count == 1)
+    }
+
     @Test("Ignore events is enabled")
     func ignoreEventsIsEnabled() async throws {
       Defaults[.ignoreEvents] = true

@@ -69,6 +69,22 @@ extension SharedStateTests {
       #expect(historyItem(html, .html).title == "foo")
     }
 
+    @Test("Previewable text for HTML with image strips attachment placeholder")
+    func previewableTextForHTMLWithImage() {
+      let html = #"<meta charset="utf-8"><img src="https://192.0.2.1/x.png"><p>hello</p>"#.data(using: .utf8)
+      let item = historyItem(html, .html)
+      #expect(item.previewableText == "hello")
+      #expect(!item.previewableText.contains("\u{FFFC}"))
+    }
+
+    @Test("Previewable text for image-only HTML is empty")
+    func previewableTextForImageOnlyHTML() {
+      let html = #"<meta charset="utf-8"><img src="https://192.0.2.1/x.png">"#.data(using: .utf8)
+      let item = historyItem(html, .html)
+      #expect(item.previewableText == "")
+      #expect(!item.previewableText.contains("\u{FFFC}"))
+    }
+
     @Test("Image has an empty title")
     func image() throws {
       let image = try #require(NSImage(named: "NSBluetoothTemplate"))
