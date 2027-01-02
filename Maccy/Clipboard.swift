@@ -198,7 +198,7 @@ class Clipboard {
     var contents = [HistoryItemContent]()
     pasteboard.pasteboardItems?.forEach({ item in
       var types = Set(item.types)
-      if types.contains(.string) && isEmptyString(item) && !richText(item) {
+      if isEmptyTextOnly(item, types: types) {
         return
       }
 
@@ -271,6 +271,12 @@ class Clipboard {
     return false
   }
 
+  private func isEmptyTextOnly(_ item: NSPasteboardItem, types: Set<NSPasteboard.PasteboardType>) -> Bool {
+    types.contains(.string) && isEmptyString(item) && !richText(item)
+      && types.isDisjoint(with: StorageType.images.types)
+      && !types.contains(.fileURL)
+  }
+
   private func isEmptyString(_ item: NSPasteboardItem) -> Bool {
     guard let string = item.string(forType: .string) else {
       return true
@@ -286,10 +292,9 @@ class Clipboard {
       }
     }
 
-    if let html = item.data(forType: .html) {
-      if let attributedString = NSAttributedString(html: html, documentAttributes: nil) {
-        return !attributedString.string.isEmpty
-      }
+    if let html = item.data(forType: .html),
+       let text = HTMLTextExtractor.extractText(from: html) {
+      return !text.isEmpty
     }
 
     return false

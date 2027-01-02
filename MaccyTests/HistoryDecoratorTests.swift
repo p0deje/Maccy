@@ -61,6 +61,41 @@ extension SharedStateTests {
       #expect(itemDecorator.thumbnailImage == nil)
     }
 
+    @Test("Has rich text reflects non-empty RTF and HTML data")
+    func hasRichText() {
+      let plainDecorator = historyItemDecorator("foo")
+      #expect(!plainDecorator.hasRichText)
+
+      let emptyHTMLDecorator = historyItemDecorator(Data(), .html)
+      #expect(!emptyHTMLDecorator.hasRichText)
+
+      let htmlDecorator = historyItemDecorator("<p>foo</p>".data(using: .utf8), .html)
+      #expect(htmlDecorator.hasRichText)
+
+      let rtf = NSAttributedString(string: "foo").rtf(
+        from: NSRange(0...2),
+        documentAttributes: [:]
+      )
+      let rtfDecorator = historyItemDecorator(rtf, .rtf)
+      #expect(rtfDecorator.hasRichText)
+    }
+
+    @Test("Image with image-only HTML keeps image and rich text flags")
+    func imageWithImageOnlyHTML() throws {
+      let image = try #require(NSImage(named: "StatusBarMenuImage"))
+      let html = #"<meta charset="utf-8"><img src="https://192.0.2.1/x.png">"#.data(using: .utf8)
+      let item = HistoryItem()
+      Storage.shared.context.insert(item)
+      item.contents = [
+        HistoryItemContent(type: NSPasteboard.PasteboardType.tiff.rawValue, value: image.tiffRepresentation),
+        HistoryItemContent(type: NSPasteboard.PasteboardType.html.rawValue, value: html)
+      ]
+      item.title = item.generateTitle()
+      let itemDecorator = HistoryItemDecorator(item)
+      #expect(itemDecorator.hasImage)
+      #expect(itemDecorator.hasRichText)
+    }
+
     @Test("Image")
     func image() throws {
       let image = try #require(NSImage(named: "StatusBarMenuImage"))
